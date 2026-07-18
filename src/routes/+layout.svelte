@@ -12,7 +12,7 @@
 <header>
 	<a href="/" class="brand">Paleta</a>
 	<nav>
-		<a href="/p/">Saved</a>
+		<a href="/p">Saved</a>
 	</nav>
 </header>
 
