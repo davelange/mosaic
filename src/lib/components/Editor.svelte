@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { copyText } from '$lib/clipboard';
+	import { encodePalette } from '$lib/codec';
 	import { toCssVariables, toJsonArray } from '$lib/color/export';
 	import type { EditorStore } from '$lib/editor.svelte';
 	import {
@@ -27,6 +28,18 @@
 		clearTimeout(copiedTimer);
 		copiedTimer = setTimeout(() => {
 			copiedAll = false;
+		}, 1200);
+	}
+
+	let linkCopied = $state(false);
+	let linkTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function copyLink() {
+		const url = `${location.origin}/p/${encodePalette(store.hexes)}`;
+		linkCopied = await copyText(url);
+		clearTimeout(linkTimer);
+		linkTimer = setTimeout(() => {
+			linkCopied = false;
 		}, 1200);
 	}
 
@@ -87,6 +100,9 @@
 			<button onclick={() => copyAll(toJsonArray(store.hexes))}>JSON</button>
 		</div>
 	</details>
+	<button onclick={copyLink} title="Copy a shareable link to this palette">
+		{linkCopied ? 'Copied!' : '🔗 Copy link'}
+	</button>
 </div>
 
 <style>
