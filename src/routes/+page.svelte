@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { extractFromImage, type ExtractResult } from '$lib/extract';
+	import { pickDefaultPalette } from '$lib/extract/rank';
 
 	let result = $state<ExtractResult | null>(null);
+	const palette = $derived(result ? pickDefaultPalette(result.pool, 5) : []);
 	let busy = $state(false);
 	let error = $state('');
 
@@ -41,10 +43,10 @@
 {#if result}
 	<img class="preview" src={result.previewUrl} alt="Uploaded source" />
 	<div class="palette">
-		{#each result.pool.slice(0, 5) as entry (entry.hex)}
+		{#each palette as hex (hex)}
 			<div class="swatch">
-				<div class="chip" style:background={entry.hex}></div>
-				<code>{entry.hex}</code>
+				<div class="chip" style:background={hex}></div>
+				<code>{hex}</code>
 			</div>
 		{/each}
 	</div>
