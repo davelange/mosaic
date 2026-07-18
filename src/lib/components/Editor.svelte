@@ -1,0 +1,111 @@
+<script lang="ts">
+	import type { EditorStore } from '$lib/editor.svelte';
+	import {
+		MAX_COLORS,
+		MIN_COLORS,
+		addColor,
+		removeColor,
+		reroll,
+		toggleLock,
+	} from '$lib/transform';
+	import Swatch from './Swatch.svelte';
+
+	let { store }: { store: EditorStore } = $props();
+
+	const count = $derived(store.state.colors.length);
+	const hasPool = $derived(store.state.pool !== null);
+
+	function onKeydown(event: KeyboardEvent) {
+		if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
+		event.preventDefault();
+		if (event.shiftKey) store.redo();
+		else store.undo();
+	}
+</script>
+
+<svelte:window onkeydown={onKeydown} />
+
+<div class="palette">
+	{#each store.state.colors as color, i (i)}
+		<Swatch
+			{color}
+			canRemove={count > MIN_COLORS}
+			ontogglelock={() => store.apply((s) => toggleLock(s, i))}
+			onremove={() => store.apply((s) => removeColor(s, i))}
+		/>
+	{/each}
+</div>
+
+<div class="controls">
+	<button
+		onclick={() => store.apply(reroll)}
+		disabled={!hasPool}
+		title={hasPool
+			? 'Replace unlocked colors with new ones from the image'
+			: 'Re-roll needs the source image'}
+	>
+		🎲 Re-roll
+	</button>
+	<span class="stepper">
+		<button
+			onclick={() => store.apply((s) => removeColor(s, s.colors.length - 1))}
+			disabled={count <= MIN_COLORS}
+			aria-label="Fewer colors"
+		>
+			−
+		</button>
+		<span>{count}</span>
+		<button
+			onclick={() => store.apply(addColor)}
+			disabled={count >= MAX_COLORS || !hasPool}
+			aria-label="More colors"
+		>
+			+
+		</button>
+	</span>
+	<button onclick={() => store.undo()} disabled={!store.canUndo}>↩ Undo</button>
+	<button onclick={() => store.redo()} disabled={!store.canRedo}>↪ Redo</button>
+</div>
+
+<style>
+	.palette {
+		display: flex;
+		gap: var(--space-2);
+		margin-top: var(--space-3);
+		flex-wrap: wrap;
+	}
+
+	.controls {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin-top: var(--space-3);
+		flex-wrap: wrap;
+	}
+
+	.controls button {
+		border: 1px solid var(--line);
+		background: var(--bg);
+		border-radius: var(--radius);
+		cursor: pointer;
+		padding: var(--space-1) var(--space-2);
+	}
+
+	.controls button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	.stepper {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		padding: var(--space-1);
+	}
+
+	.stepper button {
+		border: none;
+	}
+</style>
