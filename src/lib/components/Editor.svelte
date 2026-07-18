@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { copyText } from '$lib/clipboard';
+	import { toCssVariables, toJsonArray } from '$lib/color/export';
 	import type { EditorStore } from '$lib/editor.svelte';
 	import {
 		MAX_COLORS,
@@ -14,6 +16,19 @@
 
 	const count = $derived(store.state.colors.length);
 	const hasPool = $derived(store.state.pool !== null);
+
+	let copyAllOpen = $state(false);
+	let copiedAll = $state(false);
+	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	async function copyAll(value: string) {
+		copyAllOpen = false;
+		copiedAll = await copyText(value);
+		clearTimeout(copiedTimer);
+		copiedTimer = setTimeout(() => {
+			copiedAll = false;
+		}, 1200);
+	}
 
 	function onKeydown(event: KeyboardEvent) {
 		if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z') return;
@@ -65,6 +80,13 @@
 	</span>
 	<button onclick={() => store.undo()} disabled={!store.canUndo}>↩ Undo</button>
 	<button onclick={() => store.redo()} disabled={!store.canRedo}>↪ Redo</button>
+	<details class="menu" bind:open={copyAllOpen}>
+		<summary>{copiedAll ? 'Copied!' : 'Copy all'}</summary>
+		<div class="options">
+			<button onclick={() => copyAll(toCssVariables(store.hexes))}>CSS variables</button>
+			<button onclick={() => copyAll(toJsonArray(store.hexes))}>JSON</button>
+		</div>
+	</details>
 </div>
 
 <style>
@@ -107,5 +129,31 @@
 
 	.stepper button {
 		border: none;
+	}
+
+	.menu {
+		position: relative;
+	}
+
+	.menu summary {
+		border: 1px solid var(--line);
+		background: var(--bg);
+		border-radius: var(--radius);
+		cursor: pointer;
+		padding: var(--space-1) var(--space-2);
+		list-style: none;
+	}
+
+	.options {
+		position: absolute;
+		z-index: 1;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg);
+		border: 1px solid var(--line);
+		border-radius: var(--radius);
+		padding: var(--space-1);
+		gap: var(--space-1);
+		white-space: nowrap;
 	}
 </style>
