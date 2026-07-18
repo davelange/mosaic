@@ -3,7 +3,9 @@
 	import { EditorStore } from '$lib/editor.svelte';
 	import { extractFromImage } from '$lib/extract';
 	import { pickDefaultPalette } from '$lib/extract/rank';
-	import { createPalette, DEFAULT_COLORS } from '$lib/transform';
+	import { loadPalettes } from '$lib/storage';
+	import { createPalette, DEFAULT_COLORS, type PaletteState } from '$lib/transform';
+	import { onMount } from 'svelte';
 
 	interface Session {
 		store: EditorStore;
@@ -14,6 +16,29 @@
 	let session = $state<Session | null>(null);
 	let busy = $state(false);
 	let error = $state('');
+
+	onMount(() => {
+		const id = new URL(location.href).searchParams.get('open');
+		if (!id) return;
+		const savedPalette = loadPalettes().find((p) => p.id === id);
+		if (!savedPalette) {
+			error = 'That saved palette was not found in this browser.';
+			return;
+		}
+		const state: PaletteState = {
+			colors: savedPalette.colors.map((hex, i) => ({
+				hex,
+				locked: savedPalette.locked[i] ?? false,
+			})),
+			pool: savedPalette.pool,
+			cursor: 0,
+		};
+		session = {
+			store: new EditorStore(state),
+			previewUrl: null,
+			thumbnail: savedPalette.thumbnail,
+		};
+	});
 
 	async function onFileChange(event: Event) {
 		const input = event.currentTarget as HTMLInputElement;
@@ -58,7 +83,7 @@
 	{#if session.previewUrl}
 		<img class="preview" src={session.previewUrl} alt="Uploaded source" />
 	{/if}
-	<Editor store={session.store} />
+	<Editor store={session.store} thumbnail={session.thumbnail} />
 {/if}
 
 <style>

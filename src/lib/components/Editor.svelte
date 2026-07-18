@@ -11,9 +11,13 @@
 		reroll,
 		toggleLock,
 	} from '$lib/transform';
+	import { savePalette } from '$lib/storage';
 	import Swatch from './Swatch.svelte';
 
-	let { store }: { store: EditorStore } = $props();
+	let {
+		store,
+		thumbnail = null,
+	}: { store: EditorStore; thumbnail?: string | null } = $props();
 
 	const count = $derived(store.state.colors.length);
 	const hasPool = $derived(store.state.pool !== null);
@@ -33,6 +37,25 @@
 
 	let linkCopied = $state(false);
 	let linkTimer: ReturnType<typeof setTimeout> | undefined;
+
+	let saved = $state(false);
+	let savedTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function save() {
+		savePalette({
+			id: crypto.randomUUID(),
+			createdAt: Date.now(),
+			colors: store.hexes,
+			locked: store.state.colors.map((color) => color.locked),
+			pool: store.state.pool,
+			thumbnail,
+		});
+		saved = true;
+		clearTimeout(savedTimer);
+		savedTimer = setTimeout(() => {
+			saved = false;
+		}, 1200);
+	}
 
 	async function copyLink() {
 		const url = `${location.origin}/p/${encodePalette(store.hexes)}`;
@@ -102,6 +125,9 @@
 	</details>
 	<button onclick={copyLink} title="Copy a shareable link to this palette">
 		{linkCopied ? 'Copied!' : '🔗 Copy link'}
+	</button>
+	<button onclick={save} title="Save this palette in your browser">
+		{saved ? 'Saved!' : '💾 Save'}
 	</button>
 </div>
 
