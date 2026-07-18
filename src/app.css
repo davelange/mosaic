@@ -1,0 +1,24 @@
+:root {
+	--font: system-ui, -apple-system, sans-serif;
+	--space-1: 0.25rem;
+	--space-2: 0.5rem;
+	--space-3: 1rem;
+	--space-4: 2rem;
+	--radius: 8px;
+	--bg: #ffffff;
+	--fg: #1c1c1e;
+	--muted: #6e6e73;
+	--line: #d2d2d7;
+	--accent: #4a7dff;
+}
+
+body {
+	margin: 0;
+	font-family: var(--font);
+	background: var(--bg);
+	color: var(--fg);
+}
+
+button {
+	font: inherit;
+}
