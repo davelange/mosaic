@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Editor from '$lib/components/Editor.svelte';
+	import UploadSurface from '$lib/components/UploadSurface.svelte';
 	import { EditorStore } from '$lib/editor.svelte';
 	import { extractFromImage } from '$lib/extract';
 	import { pickDefaultPalette } from '$lib/extract/rank';
@@ -40,13 +41,6 @@
 		};
 	});
 
-	async function onFileChange(event: Event) {
-		const input = event.currentTarget as HTMLInputElement;
-		const file = input.files?.[0];
-		if (file) await handleImage(file);
-		input.value = '';
-	}
-
 	async function handleImage(blob: Blob) {
 		busy = true;
 		error = '';
@@ -68,10 +62,12 @@
 	}
 </script>
 
-<label class="upload">
-	<input type="file" accept="image/*" capture="environment" onchange={onFileChange} />
-	<span>Snap or upload a photo</span>
-</label>
+<UploadSurface
+	onimage={handleImage}
+	onreject={(message) => {
+		error = message;
+	}}
+/>
 
 {#if busy}
 	<p>Extracting colors…</p>
@@ -87,20 +83,6 @@
 {/if}
 
 <style>
-	.upload {
-		display: block;
-		padding: var(--space-4);
-		border: 2px dashed var(--line);
-		border-radius: var(--radius);
-		text-align: center;
-		cursor: pointer;
-		color: var(--muted);
-	}
-
-	.upload input {
-		display: none;
-	}
-
 	.preview {
 		max-width: 100%;
 		max-height: 16rem;
