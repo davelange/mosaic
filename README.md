@@ -1,42 +1,37 @@
-# sv
+# Paleta
 
-Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
+Turn any photo into a color palette. Snap or upload an image, get five
+perceptually distinct colors extracted from it, lock the ones you like and
+re-roll the rest, then copy the values (hex, rgb, hsl, oklch), save the
+palette in your browser, or share it as a link.
 
-## Creating a project
+Fully static, no accounts, no backend — palettes live in localStorage and
+share links carry the colors in the URL.
 
-If you're seeing this, you've probably already done this step. Congrats!
+- **PRD:** [prds/palette-extractor-phase-1.md](prds/palette-extractor-phase-1.md)
+- **Issues:** [prds/palette-extractor-phase-1-issues.md](prds/palette-extractor-phase-1-issues.md)
+- **Deploying:** [DEPLOY.md](DEPLOY.md)
 
-```sh
-# create a new project
-npx sv create my-app
-```
+## How it works
 
-To recreate this project with the same configuration:
+Images are downscaled on a canvas (~10k px) and clustered with k-means
+(k≈20) in OKLab space inside a Web Worker. The ranked cluster pool feeds a
+diversity-filtered default palette (greedy by weight, skipping candidates
+within ΔE 0.1 of a pick) and powers per-color re-rolls. Palette operations
+are pure `(PaletteState) => PaletteState` transformations over an undo/redo
+stack — new operations (tweaks, harmonize, …) plug into the same contract.
 
-```sh
-# recreate this project
-npx sv@0.16.3 create --template minimal --types ts --add vitest="usages:unit" sveltekit-adapter="adapter:static" --no-download-check --install npm .
-```
+Phase 1 keeps the UI deliberately minimal; the focus is extraction and
+rebalancing quality.
 
-## Developing
-
-Once you've created a project and installed dependencies with `npm install` (or `pnpm install` or `yarn`), start a development server:
-
-```sh
-npm run dev
-
-# or start the server and open the app in a new browser tab
-npm run dev -- --open
-```
-
-## Building
-
-To create a production version of your app:
+## Commands
 
 ```sh
-npm run build
+npm run dev       # dev server
+npm run test      # vitest (pure logic: color, extract, transform, codec, storage)
+npm run check     # svelte-check
+npm run lint      # biome
+npm run build     # static production build (build/)
+npm run preview   # serve the production build
+node scripts/make-icons.mjs  # regenerate placeholder PWA icons
 ```
-
-You can preview the production build with `npm run preview`.
-
-> To deploy your app, you may need to install an [adapter](https://svelte.dev/docs/kit/adapters) for your target environment.

@@ -62,6 +62,13 @@
 	}
 </script>
 
+{#if !session && !busy}
+	<p class="intro">
+		Turn any photo into a color palette: snap or upload an image, lock the
+		colors you like, re-roll the rest, then copy, save, or share the result.
+	</p>
+{/if}
+
 <UploadSurface
 	onimage={handleImage}
 	onreject={(message) => {
@@ -83,6 +90,10 @@
 {/if}
 
 <style>
+	.intro {
+		color: var(--muted);
+	}
+
 	.preview {
 		max-width: 100%;
 		max-height: 16rem;
