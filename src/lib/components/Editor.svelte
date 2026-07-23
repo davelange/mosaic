@@ -12,12 +12,18 @@
 		toggleLock,
 	} from '$lib/transform';
 	import { savePalette } from '$lib/storage';
+	import { newId } from '$lib/id';
 	import Swatch from './Swatch.svelte';
 
 	let {
 		store,
 		thumbnail = null,
-	}: { store: EditorStore; thumbnail?: string | null } = $props();
+		onsaved,
+	}: {
+		store: EditorStore;
+		thumbnail?: string | null;
+		onsaved?: () => void;
+	} = $props();
 
 	const count = $derived(store.state.colors.length);
 	const hasPool = $derived(store.state.pool !== null);
@@ -39,18 +45,30 @@
 	let linkTimer: ReturnType<typeof setTimeout> | undefined;
 
 	let saved = $state(false);
+	let saveFailed = $state(false);
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
 
 	function save() {
-		savePalette({
-			id: crypto.randomUUID(),
-			createdAt: Date.now(),
-			colors: store.hexes,
-			locked: store.state.colors.map((color) => color.locked),
-			pool: store.state.pool,
-			thumbnail,
-		});
+		try {
+			savePalette({
+				id: newId(),
+				createdAt: Date.now(),
+				colors: store.hexes,
+				locked: store.state.colors.map((color) => color.locked),
+				pool: store.state.pool,
+				thumbnail,
+			});
+		} catch {
+			saveFailed = true;
+			clearTimeout(savedTimer);
+			savedTimer = setTimeout(() => {
+				saveFailed = false;
+			}, 2400);
+			return;
+		}
+		onsaved?.();
 		saved = true;
+		saveFailed = false;
 		clearTimeout(savedTimer);
 		savedTimer = setTimeout(() => {
 			saved = false;
@@ -141,8 +159,13 @@
 	<button class="control" onclick={copyLink} title="Copy a shareable link to this palette">
 		{linkCopied ? 'Copied' : 'Copy link'}
 	</button>
-	<button class="control" onclick={save} title="Save this palette in your browser">
-		{saved ? 'Saved' : 'Save'}
+	<button
+		class="control"
+		class:failed={saveFailed}
+		onclick={save}
+		title="Save this palette in your browser"
+	>
+		{saveFailed ? "Couldn't save" : saved ? 'Saved' : 'Save'}
 	</button>
 </div>
 
@@ -166,6 +189,11 @@
 		gap: var(--space-2);
 		margin-top: var(--space-3);
 		flex-wrap: wrap;
+	}
+
+	.failed {
+		border-color: color-mix(in srgb, #e88b7d 45%, var(--grout));
+		color: #e88b7d;
 	}
 
 	.primary {

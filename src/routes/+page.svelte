@@ -24,6 +24,15 @@
 	// Invalidates an in-flight extraction if the user closes mid-develop.
 	let token = 0;
 
+	// The palette state that's currently persisted. Any newer state means
+	// there's unsaved work worth confirming before we throw it away.
+	let savedRef = $state<PaletteState | null>(null);
+	const dirty = $derived(session !== null && session.store.state !== savedRef);
+
+	function markSaved() {
+		savedRef = session?.store.state ?? null;
+	}
+
 	// Selecting a photo enters editor view: chrome steps back so the image and
 	// its colors hold the screen.
 	$effect(() => {
@@ -60,6 +69,8 @@
 			previewUrl: null,
 			thumbnail: savedPalette.thumbnail,
 		};
+		// Opened straight from a saved palette — clean until it's edited.
+		savedRef = session.store.state;
 	});
 
 	async function handleImage(blob: Blob) {
@@ -80,6 +91,8 @@
 				previewUrl: result.previewUrl,
 				thumbnail: result.thumbnail,
 			};
+			// A fresh extraction is unsaved work from the start.
+			savedRef = null;
 		} catch (err) {
 			if (myToken !== token) return;
 			session = null;
@@ -90,9 +103,8 @@
 	}
 
 	function requestClose() {
-		// A finished palette is unsaved work — confirm before dropping it.
-		// Mid-extraction there's nothing to lose, so just cancel.
-		if (session) confirmOpen = true;
+		// Only unsaved changes are worth a prompt; otherwise just close.
+		if (dirty) confirmOpen = true;
 		else closeEditor();
 	}
 
@@ -101,6 +113,7 @@
 		confirmOpen = false;
 		if (session?.previewUrl) URL.revokeObjectURL(session.previewUrl);
 		session = null;
+		savedRef = null;
 		busy = false;
 		error = '';
 		if (location.search) replaceState('/', {});
@@ -147,7 +160,7 @@
 			<img src={session.previewUrl} alt="Where these colors were pulled from" />
 		</figure>
 	{/if}
-	<Editor store={session.store} thumbnail={session.thumbnail} />
+	<Editor store={session.store} thumbnail={session.thumbnail} onsaved={markSaved} />
 {/if}
 
 <dialog bind:this={dialogEl} class="confirm" onclose={() => (confirmOpen = false)}>
