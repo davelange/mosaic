@@ -5,6 +5,7 @@
 	import '@fontsource/space-mono/400.css';
 	import '@fontsource/space-mono/700.css';
 	import '../app.css';
+	import { chrome } from '$lib/chrome.svelte';
 	import favicon from '$lib/assets/favicon.svg';
 
 	let { children } = $props();
@@ -14,20 +15,22 @@
 	<link rel="icon" href={favicon} />
 </svelte:head>
 
-<header>
-	<a href="/" class="brand">
-		<span class="mark" aria-hidden="true">
-			<span></span><span></span>
-			<span></span><span></span>
-		</span>
-		Mosaic
-	</a>
-	<nav>
-		<a href="/p">Saved</a>
-	</nav>
-</header>
+{#if !chrome.editorMode}
+	<header>
+		<a href="/" class="brand">
+			<span class="mark" aria-hidden="true">
+				<span></span><span></span>
+				<span></span><span></span>
+			</span>
+			Mosaic
+		</a>
+		<nav>
+			<a href="/p">Saved</a>
+		</nav>
+	</header>
+{/if}
 
-<main>
+<main class:editor={chrome.editorMode}>
 	{@render children()}
 </main>
 
@@ -99,5 +102,10 @@
 		max-width: 52rem;
 		margin: 0 auto;
 		padding: var(--space-3) var(--space-3) var(--space-5);
+	}
+
+	/* In editor view the navbar is gone; leave room for the floating close. */
+	main.editor {
+		padding-top: 4rem;
 	}
 </style>

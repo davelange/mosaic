@@ -1,12 +1,14 @@
 <script lang="ts">
 	import Editor from '$lib/components/Editor.svelte';
 	import UploadSurface from '$lib/components/UploadSurface.svelte';
+	import { chrome } from '$lib/chrome.svelte';
 	import { EditorStore } from '$lib/editor.svelte';
 	import { extractFromImage } from '$lib/extract';
 	import { pickDefaultPalette } from '$lib/extract/rank';
 	import { loadPalettes } from '$lib/storage';
 	import { createPalette, DEFAULT_COLORS, type PaletteState } from '$lib/transform';
-	import { onMount } from 'svelte';
+	import { replaceState } from '$app/navigation';
+	import { onDestroy, onMount } from 'svelte';
 
 	interface Session {
 		store: EditorStore;
@@ -17,6 +19,25 @@
 	let session = $state<Session | null>(null);
 	let busy = $state(false);
 	let error = $state('');
+	let confirmOpen = $state(false);
+	let dialogEl = $state<HTMLDialogElement>();
+	// Invalidates an in-flight extraction if the user closes mid-develop.
+	let token = 0;
+
+	// Selecting a photo enters editor view: chrome steps back so the image and
+	// its colors hold the screen.
+	$effect(() => {
+		chrome.editorMode = busy || session !== null;
+	});
+	onDestroy(() => {
+		chrome.editorMode = false;
+	});
+
+	$effect(() => {
+		if (!dialogEl) return;
+		if (confirmOpen && !dialogEl.open) dialogEl.showModal();
+		else if (!confirmOpen && dialogEl.open) dialogEl.close();
+	});
 
 	onMount(() => {
 		const id = new URL(location.href).searchParams.get('open');
@@ -42,10 +63,16 @@
 	});
 
 	async function handleImage(blob: Blob) {
+		const myToken = ++token;
 		busy = true;
 		error = '';
 		try {
 			const result = await extractFromImage(blob);
+			if (myToken !== token) {
+				// Closed while extracting — drop the stale result.
+				URL.revokeObjectURL(result.previewUrl);
+				return;
+			}
 			const defaults = pickDefaultPalette(result.pool, DEFAULT_COLORS);
 			if (session?.previewUrl) URL.revokeObjectURL(session.previewUrl);
 			session = {
@@ -54,13 +81,37 @@
 				thumbnail: result.thumbnail,
 			};
 		} catch (err) {
+			if (myToken !== token) return;
 			session = null;
 			error = err instanceof Error ? err.message : 'Could not read that image.';
 		} finally {
-			busy = false;
+			if (myToken === token) busy = false;
 		}
 	}
+
+	function requestClose() {
+		// A finished palette is unsaved work — confirm before dropping it.
+		// Mid-extraction there's nothing to lose, so just cancel.
+		if (session) confirmOpen = true;
+		else closeEditor();
+	}
+
+	function closeEditor() {
+		token++;
+		confirmOpen = false;
+		if (session?.previewUrl) URL.revokeObjectURL(session.previewUrl);
+		session = null;
+		busy = false;
+		error = '';
+		if (location.search) replaceState('/', {});
+	}
 </script>
+
+{#if busy || session}
+	<button class="close" onclick={requestClose} aria-label="Close editor and start over">
+		✕
+	</button>
+{/if}
 
 {#if !session && !busy}
 	<section class="hero">
@@ -72,14 +123,14 @@
 			save, or share.
 		</p>
 	</section>
-{/if}
 
-<UploadSurface
-	onimage={handleImage}
-	onreject={(message) => {
-		error = message;
-	}}
-/>
+	<UploadSurface
+		onimage={handleImage}
+		onreject={(message) => {
+			error = message;
+		}}
+	/>
+{/if}
 
 {#if busy}
 	<p class="status" role="status">
@@ -98,6 +149,19 @@
 	{/if}
 	<Editor store={session.store} thumbnail={session.thumbnail} />
 {/if}
+
+<dialog bind:this={dialogEl} class="confirm" onclose={() => (confirmOpen = false)}>
+	<p class="eyebrow">Leave editor</p>
+	<h2>Discard this palette?</h2>
+	<p class="dmsg">
+		This palette isn't saved yet. Close now and you'll lose it — save it first
+		if you want to keep it.
+	</p>
+	<div class="dactions">
+		<button class="control" onclick={() => (confirmOpen = false)}>Keep editing</button>
+		<button class="control danger" onclick={closeEditor}>Discard &amp; close</button>
+	</div>
+</dialog>
 
 <style>
 	.hero {
@@ -169,6 +233,81 @@
 		font-family: var(--font-mono);
 		font-size: 0.85rem;
 		color: #e88b7d;
+	}
+
+	.close {
+		position: fixed;
+		top: var(--space-3);
+		right: var(--space-3);
+		z-index: 20;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 2.5rem;
+		height: 2.5rem;
+		font-size: 1rem;
+		border: 1px solid var(--grout);
+		background: color-mix(in srgb, var(--surface) 80%, transparent);
+		color: var(--chalk);
+		border-radius: var(--radius-sm);
+		cursor: pointer;
+		backdrop-filter: blur(6px);
+		transition:
+			background 0.14s ease,
+			border-color 0.14s ease;
+	}
+
+	.close:hover {
+		background: var(--raised-hi);
+		border-color: var(--grout-hi);
+	}
+
+	.confirm {
+		margin: auto;
+		max-width: 25rem;
+		width: calc(100% - 2rem);
+		border: 1px solid var(--grout);
+		background: var(--surface);
+		color: var(--chalk);
+		border-radius: var(--radius);
+		padding: var(--space-4);
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+	}
+
+	.confirm::backdrop {
+		background: rgba(8, 9, 11, 0.72);
+		backdrop-filter: blur(2px);
+	}
+
+	.confirm h2 {
+		font-family: var(--font-display);
+		font-weight: 700;
+		font-size: 1.4rem;
+		letter-spacing: -0.02em;
+		margin: var(--space-2) 0;
+	}
+
+	.dmsg {
+		margin: 0 0 var(--space-4);
+		color: var(--mist);
+		font-size: 0.95rem;
+		line-height: 1.5;
+	}
+
+	.dactions {
+		display: flex;
+		justify-content: flex-end;
+		gap: var(--space-2);
+	}
+
+	.danger {
+		border-color: color-mix(in srgb, #e88b7d 45%, var(--grout));
+		color: #e88b7d;
+	}
+
+	.danger:hover:not(:disabled) {
+		background: color-mix(in srgb, #e88b7d 14%, var(--raised));
+		border-color: #e88b7d;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
