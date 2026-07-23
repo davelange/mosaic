@@ -56,26 +56,35 @@ describe('storage', () => {
 	});
 
 	it('degrades to empty on corrupt or foreign data', () => {
-		expect(loadPalettes(fakeStorage({ 'paleta:v1': 'not json{' }))).toEqual([]);
+		expect(loadPalettes(fakeStorage({ 'mosaic:v1': 'not json{' }))).toEqual([]);
 		expect(
-			loadPalettes(fakeStorage({ 'paleta:v1': '{"version":99}' })),
+			loadPalettes(fakeStorage({ 'mosaic:v1': '{"version":99}' })),
 		).toEqual([]);
 		expect(
 			loadPalettes(
 				fakeStorage({
-					'paleta:v1': '{"version":1,"palettes":[{"bogus":true}]}',
+					'mosaic:v1': '{"version":1,"palettes":[{"bogus":true}]}',
 				}),
 			),
 		).toEqual([]);
 		expect(loadPalettes(fakeStorage())).toEqual([]);
 	});
 
+	it('falls back to the legacy paleta:v1 key', () => {
+		const storage = fakeStorage({
+			'paleta:v1': JSON.stringify({ version: 1, palettes: [palette('old')] }),
+		});
+		expect(loadPalettes(storage).map((p) => p.id)).toEqual(['old']);
+		savePalette(palette('new', 9), storage);
+		expect(loadPalettes(storage).map((p) => p.id)).toEqual(['new', 'old']);
+	});
+
 	it('keeps valid entries when some are malformed', () => {
 		const storage = fakeStorage();
 		savePalette(palette('good'), storage);
-		const raw = JSON.parse(storage.getItem('paleta:v1') ?? '');
+		const raw = JSON.parse(storage.getItem('mosaic:v1') ?? '');
 		raw.palettes.push({ junk: 1 });
-		storage.setItem('paleta:v1', JSON.stringify(raw));
+		storage.setItem('mosaic:v1', JSON.stringify(raw));
 		expect(loadPalettes(storage).map((p) => p.id)).toEqual(['good']);
 	});
 });

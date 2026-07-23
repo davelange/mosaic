@@ -1,6 +1,6 @@
 {
-	"name": "Paleta",
-	"short_name": "Paleta",
+	"name": "Mosaic",
+	"short_name": "Mosaic",
 	"description": "Turn any photo into a color palette.",
 	"start_url": "/",
 	"display": "standalone",

@@ -1,6 +1,8 @@
 import type { PoolEntry } from '$lib/types';
 
-const KEY = 'paleta:v1';
+const KEY = 'mosaic:v1';
+/** Pre-rename key; read as a fallback so existing palettes survive. */
+const LEGACY_KEY = 'paleta:v1';
 const VERSION = 1;
 
 export interface SavedPalette {
@@ -23,7 +25,7 @@ type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
 /** Corrupt or unknown data degrades to an empty list — never a crash. */
 function read(storage: StorageLike): StorageShape {
 	try {
-		const raw = storage.getItem(KEY);
+		const raw = storage.getItem(KEY) ?? storage.getItem(LEGACY_KEY);
 		if (!raw) return { version: VERSION, palettes: [] };
 		const parsed: unknown = JSON.parse(raw);
 		if (

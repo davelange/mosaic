@@ -1,6 +1,6 @@
-# Deploying Paleta
+# Deploying Mosaic
 
-Paleta is a fully static SvelteKit app (`@sveltejs/adapter-static`) deployed to
+Mosaic is a fully static SvelteKit app (`@sveltejs/adapter-static`) deployed to
 Cloudflare Pages.
 
 ## One-time setup (manual)
@@ -17,7 +17,7 @@ Alternatively, deploy directly from a local build:
 
 ```sh
 npm run build
-npx wrangler pages deploy build --project-name paleta
+npx wrangler pages deploy build --project-name mosaic
 ```
 
 ## How routing works

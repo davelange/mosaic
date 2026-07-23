@@ -1,4 +1,4 @@
-# Paleta
+# Mosaic
 
 Turn any photo into a color palette. Snap or upload an image, get five
 perceptually distinct colors extracted from it, lock the ones you like and

@@ -10,7 +10,7 @@
 </svelte:head>
 
 <header>
-	<a href="/" class="brand">Paleta</a>
+	<a href="/" class="brand">Mosaic</a>
 	<nav>
 		<a href="/p">Saved</a>
 	</nav>
