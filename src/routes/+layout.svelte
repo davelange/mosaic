@@ -1,4 +1,9 @@
 <script lang="ts">
+	import '@fontsource/space-grotesk/400.css';
+	import '@fontsource/space-grotesk/500.css';
+	import '@fontsource/space-grotesk/700.css';
+	import '@fontsource/space-mono/400.css';
+	import '@fontsource/space-mono/700.css';
 	import '../app.css';
 	import favicon from '$lib/assets/favicon.svg';
 
@@ -10,7 +15,13 @@
 </svelte:head>
 
 <header>
-	<a href="/" class="brand">Mosaic</a>
+	<a href="/" class="brand">
+		<span class="mark" aria-hidden="true">
+			<span></span><span></span>
+			<span></span><span></span>
+		</span>
+		Mosaic
+	</a>
 	<nav>
 		<a href="/p">Saved</a>
 	</nav>
@@ -25,23 +36,68 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: var(--space-2) var(--space-3);
-		border-bottom: 1px solid var(--line);
+		max-width: 52rem;
+		margin: 0 auto;
+		padding: var(--space-3) var(--space-3);
 	}
 
 	.brand {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--space-2);
 		font-weight: 700;
+		font-size: 1.05rem;
+		letter-spacing: -0.01em;
 		text-decoration: none;
-		color: var(--fg);
+		color: var(--chalk);
+	}
+
+	/* Four tesserae set in grout — the wordmark's mosaic. */
+	.mark {
+		display: grid;
+		grid-template-columns: repeat(2, 1fr);
+		gap: 2px;
+		width: 1.15rem;
+		height: 1.15rem;
+		padding: 2px;
+		background: var(--grout);
+		border-radius: 4px;
+	}
+
+	.mark span {
+		border-radius: 1px;
+	}
+
+	.mark span:nth-child(1) {
+		background: var(--chalk);
+	}
+	.mark span:nth-child(2) {
+		background: var(--fog);
+	}
+	.mark span:nth-child(3) {
+		background: var(--mist);
+	}
+	.mark span:nth-child(4) {
+		background: var(--safelight);
 	}
 
 	nav a {
-		color: var(--muted);
+		font-family: var(--font-mono);
+		font-size: 0.78rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: var(--fog);
+		text-decoration: none;
+		transition: color 0.14s ease;
+	}
+
+	nav a:hover {
+		color: var(--chalk);
 	}
 
 	main {
-		max-width: 48rem;
+		max-width: 52rem;
 		margin: 0 auto;
-		padding: var(--space-3);
+		padding: var(--space-3) var(--space-3) var(--space-5);
 	}
 </style>

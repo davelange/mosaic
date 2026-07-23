@@ -1,24 +1,108 @@
 :root {
-	--font: system-ui, -apple-system, sans-serif;
+	/* Type — a technical instrument: geometric display, monospaced data */
+	--font-display: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+	--font-mono: 'Space Mono', ui-monospace, 'SF Mono', 'Menlo', monospace;
+
+	/* The colorless lab — a graphite scale, so the only chroma on screen
+	   is the color you pulled out of your photo. */
+	--void: #0d0e11; /* the page */
+	--surface: #141619; /* canvas, panels */
+	--raised: #1c1f24; /* controls, buttons */
+	--raised-hi: #242830; /* hover */
+	--grout: #2a2e36; /* borders, the grout between tiles */
+	--grout-hi: #3a3f49; /* hover borders */
+	--fog: #767c87; /* muted / captions */
+	--mist: #9aa0ab; /* secondary text */
+	--chalk: #e9eaee; /* primary text */
+
+	/* Safelight — the one warm tone, a darkroom's amber. Used only for the
+	   "locked" affordance and keyboard focus. Never decoration. */
+	--safelight: #e6a463;
+	--safelight-dim: #a9773f;
+
+	--grout-gap: 3px;
+	--radius: 10px;
+	--radius-sm: 6px;
+
 	--space-1: 0.25rem;
 	--space-2: 0.5rem;
 	--space-3: 1rem;
 	--space-4: 2rem;
-	--radius: 8px;
-	--bg: #ffffff;
-	--fg: #1c1c1e;
-	--muted: #6e6e73;
-	--line: #d2d2d7;
-	--accent: #4a7dff;
+	--space-5: 3.5rem;
+
+	color-scheme: dark;
+}
+
+* {
+	box-sizing: border-box;
 }
 
 body {
 	margin: 0;
-	font-family: var(--font);
-	background: var(--bg);
-	color: var(--fg);
+	font-family: var(--font-display);
+	background: var(--void);
+	color: var(--chalk);
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
 }
 
 button {
 	font: inherit;
+	color: inherit;
+}
+
+a {
+	color: inherit;
+}
+
+/* An eyebrow / label: monospaced, tracked-out, the lab's captioning voice. */
+.eyebrow {
+	font-family: var(--font-mono);
+	font-size: 0.72rem;
+	letter-spacing: 0.22em;
+	text-transform: uppercase;
+	color: var(--fog);
+	margin: 0;
+}
+
+/* The instrument's controls — quiet graphite chips. */
+.control {
+	font-family: var(--font-mono);
+	font-size: 0.82rem;
+	letter-spacing: 0.02em;
+	border: 1px solid var(--grout);
+	background: var(--raised);
+	color: var(--chalk);
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	padding: var(--space-2) var(--space-3);
+	transition:
+		background 0.14s ease,
+		border-color 0.14s ease,
+		transform 0.14s ease;
+}
+
+.control:hover:not(:disabled) {
+	background: var(--raised-hi);
+	border-color: var(--grout-hi);
+}
+
+.control:active:not(:disabled) {
+	transform: translateY(1px);
+}
+
+.control:disabled {
+	opacity: 0.35;
+	cursor: default;
+}
+
+:focus-visible {
+	outline: 2px solid var(--safelight);
+	outline-offset: 2px;
+	border-radius: var(--radius-sm);
+}
+
+::selection {
+	background: var(--safelight);
+	color: var(--void);
 }

@@ -51,7 +51,7 @@
 <svelte:window onpaste={onPaste} />
 
 <label
-	class="upload"
+	class="tray"
 	class:dragging
 	ondragover={onDragOver}
 	ondragleave={() => {
@@ -60,29 +60,101 @@
 	ondrop={onDrop}
 >
 	<input type="file" accept="image/*" capture="environment" onchange={onFileChange} />
-	<span>
-		{dragging ? 'Drop the image!' : 'Snap or upload a photo — or drag & drop / paste one'}
-	</span>
+	<span class="corner tl" aria-hidden="true"></span>
+	<span class="corner tr" aria-hidden="true"></span>
+	<span class="corner bl" aria-hidden="true"></span>
+	<span class="corner br" aria-hidden="true"></span>
+	<span class="headline">{dragging ? 'Drop it in' : 'Drop a photo here'}</span>
+	<span class="hint">click to browse · snap a photo · paste from clipboard</span>
 </label>
 
 <style>
-	.upload {
-		display: block;
-		padding: var(--space-4);
-		border: 2px dashed var(--line);
+	/* A light table / developer tray — the register frame invites you to
+	   lay a photo down on it. */
+	.tray {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		gap: var(--space-2);
+		padding: var(--space-5) var(--space-4);
+		background: var(--surface);
+		border: 1px solid var(--grout);
 		border-radius: var(--radius);
 		text-align: center;
 		cursor: pointer;
-		color: var(--muted);
+		transition:
+			border-color 0.16s ease,
+			background 0.16s ease;
 	}
 
-	.upload.dragging {
-		border-color: var(--accent);
-		color: var(--accent);
-		background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+	.tray:hover {
+		border-color: var(--grout-hi);
 	}
 
-	.upload input {
+	.tray.dragging {
+		border-color: var(--safelight);
+		background: color-mix(in srgb, var(--safelight) 7%, var(--surface));
+	}
+
+	.headline {
+		font-family: var(--font-display);
+		font-size: 1.15rem;
+		font-weight: 500;
+		color: var(--chalk);
+	}
+
+	.tray.dragging .headline {
+		color: var(--safelight);
+	}
+
+	.hint {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		letter-spacing: 0.06em;
+		color: var(--fog);
+	}
+
+	/* Register corners — the crop marks of the frame. */
+	.corner {
+		position: absolute;
+		width: 12px;
+		height: 12px;
+		border: 1.5px solid var(--grout-hi);
+		transition: border-color 0.16s ease;
+	}
+
+	.tray.dragging .corner {
+		border-color: var(--safelight);
+	}
+
+	.tl {
+		top: 10px;
+		left: 10px;
+		border-right: none;
+		border-bottom: none;
+	}
+	.tr {
+		top: 10px;
+		right: 10px;
+		border-left: none;
+		border-bottom: none;
+	}
+	.bl {
+		bottom: 10px;
+		left: 10px;
+		border-right: none;
+		border-top: none;
+	}
+	.br {
+		bottom: 10px;
+		right: 10px;
+		border-left: none;
+		border-top: none;
+	}
+
+	.tray input {
 		display: none;
 	}
 </style>

@@ -76,37 +76,42 @@
 
 <svelte:window onkeydown={onKeydown} />
 
-<div class="palette">
+<ul class="mosaic">
 	{#each store.state.colors as color, i (i)}
 		<Swatch
 			{color}
+			index={i}
 			canRemove={count > MIN_COLORS}
 			ontogglelock={() => store.apply((s) => toggleLock(s, i))}
 			onremove={() => store.apply((s) => removeColor(s, i))}
 		/>
 	{/each}
-</div>
+</ul>
 
 <div class="controls">
 	<button
+		class="control primary"
 		onclick={() => store.apply(reroll)}
 		disabled={!hasPool}
 		title={hasPool
 			? 'Replace unlocked colors with new ones from the image'
 			: 'Re-roll needs the source image'}
 	>
-		🎲 Re-roll
+		Re-roll
 	</button>
-	<span class="stepper">
+
+	<span class="stepper" title="How many colors to pull">
 		<button
+			class="step"
 			onclick={() => store.apply((s) => removeColor(s, s.colors.length - 1))}
 			disabled={count <= MIN_COLORS}
 			aria-label="Fewer colors"
 		>
 			−
 		</button>
-		<span>{count}</span>
+		<span class="count">{count}</span>
 		<button
+			class="step"
 			onclick={() => store.apply(addColor)}
 			disabled={count >= MAX_COLORS || !hasPool}
 			aria-label="More colors"
@@ -114,29 +119,45 @@
 			+
 		</button>
 	</span>
-	<button onclick={() => store.undo()} disabled={!store.canUndo}>↩ Undo</button>
-	<button onclick={() => store.redo()} disabled={!store.canRedo}>↪ Redo</button>
+
+	<span class="history">
+		<button class="control" onclick={() => store.undo()} disabled={!store.canUndo}>
+			Undo
+		</button>
+		<button class="control" onclick={() => store.redo()} disabled={!store.canRedo}>
+			Redo
+		</button>
+	</span>
+
+	<span class="spacer"></span>
+
 	<details class="menu" bind:open={copyAllOpen}>
-		<summary>{copiedAll ? 'Copied!' : 'Copy all'}</summary>
+		<summary class="control">{copiedAll ? 'Copied' : 'Copy all'}</summary>
 		<div class="options">
 			<button onclick={() => copyAll(toCssVariables(store.hexes))}>CSS variables</button>
 			<button onclick={() => copyAll(toJsonArray(store.hexes))}>JSON</button>
 		</div>
 	</details>
-	<button onclick={copyLink} title="Copy a shareable link to this palette">
-		{linkCopied ? 'Copied!' : '🔗 Copy link'}
+	<button class="control" onclick={copyLink} title="Copy a shareable link to this palette">
+		{linkCopied ? 'Copied' : 'Copy link'}
 	</button>
-	<button onclick={save} title="Save this palette in your browser">
-		{saved ? 'Saved!' : '💾 Save'}
+	<button class="control" onclick={save} title="Save this palette in your browser">
+		{saved ? 'Saved' : 'Save'}
 	</button>
 </div>
 
 <style>
-	.palette {
+	/* The mosaic band — tesserae set in grout. The container's grout colour
+	   shows through the gaps between tiles. */
+	.mosaic {
+		list-style: none;
+		margin: var(--space-3) 0 0;
+		padding: var(--grout-gap);
 		display: flex;
-		gap: var(--space-2);
-		margin-top: var(--space-3);
-		flex-wrap: wrap;
+		gap: var(--grout-gap);
+		background: var(--grout);
+		border-radius: var(--radius);
+		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
 	}
 
 	.controls {
@@ -147,30 +168,63 @@
 		flex-wrap: wrap;
 	}
 
-	.controls button {
-		border: 1px solid var(--line);
-		background: var(--bg);
-		border-radius: var(--radius);
-		cursor: pointer;
-		padding: var(--space-1) var(--space-2);
+	.primary {
+		background: var(--chalk);
+		color: var(--void);
+		border-color: var(--chalk);
+		font-weight: 700;
 	}
 
-	.controls button:disabled {
-		opacity: 0.4;
-		cursor: default;
+	.primary:hover:not(:disabled) {
+		background: #fff;
+		border-color: #fff;
 	}
 
 	.stepper {
 		display: inline-flex;
 		align-items: center;
 		gap: var(--space-1);
-		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		padding: var(--space-1);
+		border: 1px solid var(--grout);
+		background: var(--raised);
+		border-radius: var(--radius-sm);
+		padding: 3px;
 	}
 
-	.stepper button {
+	.step {
+		width: 1.6rem;
+		height: 1.6rem;
 		border: none;
+		background: none;
+		color: var(--chalk);
+		border-radius: 4px;
+		cursor: pointer;
+		font-size: 1rem;
+		line-height: 1;
+	}
+
+	.step:hover:not(:disabled) {
+		background: var(--raised-hi);
+	}
+
+	.step:disabled {
+		opacity: 0.35;
+		cursor: default;
+	}
+
+	.count {
+		font-family: var(--font-mono);
+		font-size: 0.82rem;
+		min-width: 1.1rem;
+		text-align: center;
+	}
+
+	.history {
+		display: inline-flex;
+		gap: var(--space-2);
+	}
+
+	.spacer {
+		flex: 1;
 	}
 
 	.menu {
@@ -178,24 +232,47 @@
 	}
 
 	.menu summary {
-		border: 1px solid var(--line);
-		background: var(--bg);
-		border-radius: var(--radius);
-		cursor: pointer;
-		padding: var(--space-1) var(--space-2);
 		list-style: none;
+	}
+
+	.menu summary::-webkit-details-marker {
+		display: none;
 	}
 
 	.options {
 		position: absolute;
-		z-index: 1;
+		z-index: 2;
+		margin-top: 4px;
 		display: flex;
 		flex-direction: column;
-		background: var(--bg);
-		border: 1px solid var(--line);
-		border-radius: var(--radius);
-		padding: var(--space-1);
-		gap: var(--space-1);
+		background: var(--surface);
+		border: 1px solid var(--grout);
+		border-radius: var(--radius-sm);
+		padding: 4px;
+		gap: 2px;
 		white-space: nowrap;
+		box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+	}
+
+	.options button {
+		font-family: var(--font-mono);
+		font-size: 0.76rem;
+		text-align: left;
+		border: none;
+		background: none;
+		color: var(--chalk);
+		padding: var(--space-1) var(--space-2);
+		border-radius: 4px;
+		cursor: pointer;
+	}
+
+	.options button:hover {
+		background: var(--raised-hi);
+	}
+
+	@media (max-width: 30rem) {
+		.spacer {
+			display: none;
+		}
 	}
 </style>
