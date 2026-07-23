@@ -28,6 +28,6 @@
 
 <style>
 	.note {
-		color: var(--muted);
+		color: var(--mist);
 	}
 </style>

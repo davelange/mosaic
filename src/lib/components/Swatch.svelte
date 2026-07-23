@@ -107,7 +107,7 @@
 		position: relative;
 		flex: 1;
 		min-width: 0;
-		height: clamp(9rem, 26vw, 12rem);
+		height: clamp(6rem, 20vw, 8rem);
 		border: none;
 		padding: 0;
 		cursor: pointer;

@@ -127,8 +127,7 @@
 {/if}
 
 {#if !session && !busy}
-	<section class="hero">
-		<p class="eyebrow">Color extraction</p>
+	<section class="hero">	
 		<h1>Develop a palette<br />from any photo.</h1>
 		<p class="lede">
 			Drop in a photo and Mosaic pulls five true, perceptually-distinct
@@ -154,13 +153,7 @@
 {/if}
 
 {#if session}
-	{#if session.previewUrl}
-		<figure class="source">
-			<figcaption class="eyebrow">Source</figcaption>
-			<img src={session.previewUrl} alt="Where these colors were pulled from" />
-		</figure>
-	{/if}
-	<Editor store={session.store} thumbnail={session.thumbnail} onsaved={markSaved} />
+	<Editor store={session.store} imageUrl={session.previewUrl} thumbnail={session.thumbnail} onsaved={markSaved} />
 {/if}
 
 <dialog bind:this={dialogEl} class="confirm" onclose={() => (confirmOpen = false)}>
@@ -196,21 +189,6 @@
 		color: var(--mist);
 		font-size: 1.02rem;
 		line-height: 1.55;
-	}
-
-	.source {
-		margin: var(--space-4) 0 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--space-2);
-	}
-
-	.source img {
-		max-width: 100%;
-		max-height: 15rem;
-		width: fit-content;
-		border-radius: var(--radius-sm);
-		border: 1px solid var(--grout);
 	}
 
 	.status {

@@ -44,6 +44,10 @@
 		padding: var(--space-3) var(--space-3);
 	}
 
+	main {
+		height: 100%;
+	}
+
 	.brand {
 		display: inline-flex;
 		align-items: center;
