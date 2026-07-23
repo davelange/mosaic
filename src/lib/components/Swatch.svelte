@@ -14,6 +14,7 @@
 		canRemove: boolean;
 		index?: number;
 		ontogglelock: () => void;
+
 		onremove: () => void;
 	} = $props();
 
@@ -29,6 +30,7 @@
 		menuOpen = false;
 		copied = await copyText(value);
 		clearTimeout(timer);
+
 		timer = setTimeout(() => {
 			copied = false;
 		}, 1200);

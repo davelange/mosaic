@@ -58,7 +58,9 @@ const STRIPES = ['#e63946', '#f4a261', '#e9c46a', '#2a9d8f', '#264653'].map(
 );
 
 const stripePainter = (size) => (x) =>
-	STRIPES[Math.min(STRIPES.length - 1, Math.floor((x / size) * STRIPES.length))];
+	STRIPES[
+		Math.min(STRIPES.length - 1, Math.floor((x / size) * STRIPES.length))
+	];
 
 mkdirSync('static/icons', { recursive: true });
 for (const [name, size] of [

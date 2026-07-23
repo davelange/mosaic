@@ -7,7 +7,9 @@
 	let { data }: PageProps = $props();
 
 	const store = $derived(
-		data.result.ok ? new EditorStore(createPalette(data.result.colors, null)) : null,
+		data.result.ok
+			? new EditorStore(createPalette(data.result.colors, null))
+			: null,
 	);
 </script>
 

@@ -12,14 +12,16 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"test:unit": "vitest",
 		"test": "npm run test:unit -- --run",
-		"lint": "biome check .",
-		"format": "biome check --write ."
+		"lint": "biome check . && prettier --check \"src/**/*.svelte\"",
+		"format": "biome check --write . && prettier --write \"src/**/*.svelte\""
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.5.4",
 		"@sveltejs/adapter-static": "^3.0.10",
 		"@sveltejs/kit": "^2.63.0",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",
+		"prettier": "^3.9.6",
+		"prettier-plugin-svelte": "^4.1.1",
 		"svelte": "^5.56.1",
 		"svelte-check": "^4.6.0",
 		"typescript": "^6.0.3",

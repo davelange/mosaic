@@ -59,13 +59,19 @@
 	}}
 	ondrop={onDrop}
 >
-	<input type="file" accept="image/*" capture="environment" onchange={onFileChange} />
+	<input
+		type="file"
+		accept="image/*"
+		capture="environment"
+		onchange={onFileChange}
+	/>
 	<span class="corner tl" aria-hidden="true"></span>
 	<span class="corner tr" aria-hidden="true"></span>
 	<span class="corner bl" aria-hidden="true"></span>
 	<span class="corner br" aria-hidden="true"></span>
 	<span class="headline">{dragging ? 'Drop it in' : 'Drop a photo here'}</span>
-	<span class="hint">click to browse · snap a photo · paste from clipboard</span>
+	<span class="hint">click to browse · snap a photo · paste from clipboard</span
+	>
 </label>
 
 <style>

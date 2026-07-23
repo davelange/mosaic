@@ -14,5 +14,22 @@
 		"formatter": { "quoteStyle": "single" },
 		"experimentalEmbeddedSnippetsEnabled": true
 	},
-	"linter": { "enabled": true, "rules": { "preset": "recommended" } }
+	"linter": { "enabled": true, "rules": { "preset": "recommended" } },
+	"overrides": [
+		{
+			"includes": ["**/*.svelte"],
+			"linter": {
+				"rules": {
+					"style": {
+						"useConst": "off",
+						"useImportType": "off"
+					},
+					"correctness": {
+						"noUnusedVariables": "off",
+						"noUnusedImports": "off"
+					}
+				}
+			}
+		}
+	]
 }

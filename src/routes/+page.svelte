@@ -6,7 +6,11 @@
 	import { extractFromImage } from '$lib/extract';
 	import { pickDefaultPalette } from '$lib/extract/rank';
 	import { loadPalettes } from '$lib/storage';
-	import { createPalette, DEFAULT_COLORS, type PaletteState } from '$lib/transform';
+	import {
+		createPalette,
+		DEFAULT_COLORS,
+		type PaletteState,
+	} from '$lib/transform';
 	import { replaceState } from '$app/navigation';
 	import { onDestroy, onMount } from 'svelte';
 
@@ -121,18 +125,22 @@
 </script>
 
 {#if busy || session}
-	<button class="close" onclick={requestClose} aria-label="Close editor and start over">
+	<button
+		class="close"
+		onclick={requestClose}
+		aria-label="Close editor and start over"
+	>
 		✕
 	</button>
 {/if}
 
 {#if !session && !busy}
-	<section class="hero">	
+	<section class="hero">
 		<h1>Develop a palette<br />from any photo.</h1>
 		<p class="lede">
-			Drop in a photo and Mosaic pulls five true, perceptually-distinct
-			colors from it. Lock the ones you love, re-roll the rest, then copy,
-			save, or share.
+			Drop in a photo and Mosaic pulls five true, perceptually-distinct colors
+			from it. Lock the ones you love, re-roll the rest, then copy, save, or
+			share.
 		</p>
 	</section>
 
@@ -153,10 +161,19 @@
 {/if}
 
 {#if session}
-	<Editor store={session.store} imageUrl={session.previewUrl} thumbnail={session.thumbnail} onsaved={markSaved} />
+	<Editor
+		store={session.store}
+		imageUrl={session.previewUrl}
+		thumbnail={session.thumbnail}
+		onsaved={markSaved}
+	/>
 {/if}
 
-<dialog bind:this={dialogEl} class="confirm" onclose={() => (confirmOpen = false)}>
+<dialog
+	bind:this={dialogEl}
+	class="confirm"
+	onclose={() => (confirmOpen = false)}
+>
 	<p class="eyebrow">Leave editor</p>
 	<h2>Discard this palette?</h2>
 	<p class="dmsg">
@@ -164,8 +181,12 @@
 		if you want to keep it.
 	</p>
 	<div class="dactions">
-		<button class="control" onclick={() => (confirmOpen = false)}>Keep editing</button>
-		<button class="control danger" onclick={closeEditor}>Discard &amp; close</button>
+		<button class="control" onclick={() => (confirmOpen = false)}
+			>Keep editing</button
+		>
+		<button class="control danger" onclick={closeEditor}
+			>Discard &amp; close</button
+		>
 	</div>
 </dialog>
 

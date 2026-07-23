@@ -36,7 +36,11 @@
 					</span>
 					<time>{new Date(palette.createdAt).toLocaleDateString()}</time>
 				</a>
-				<button class="del" onclick={() => remove(palette.id)} title="Delete palette">
+				<button
+					class="del"
+					onclick={() => remove(palette.id)}
+					title="Delete palette"
+				>
 					✕
 				</button>
 			</li>
