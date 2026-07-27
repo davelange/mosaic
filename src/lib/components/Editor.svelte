@@ -1,6 +1,11 @@
 <script lang="ts">
 	import { copyText } from '$lib/clipboard';
 	import { byLightness } from '$lib/color';
+	import {
+		toCssVariables,
+		toJsonArray,
+		toTailwindTheme,
+	} from '$lib/color/export';
 	import { encodePalette } from '$lib/codec';
 	import Dices from '@lucide/svelte/icons/dices';
 	import Undo from '@lucide/svelte/icons/undo';
@@ -193,6 +198,23 @@
 				</button>
 			</span>
 
+			<details class="copy-all" bind:open={copyAllOpen}>
+				<summary class="control" title="Copy the whole palette">
+					{copiedAll ? 'Copied' : 'Copy all'}
+				</summary>
+				<div class="options">
+					<button onclick={() => copyAll(toCssVariables(store.hexes))}>
+						CSS variables
+					</button>
+					<button onclick={() => copyAll(toJsonArray(store.hexes))}>
+						JSON
+					</button>
+					<button onclick={() => copyAll(toTailwindTheme(store.hexes))}>
+						Tailwind v4
+					</button>
+				</div>
+			</details>
+
 			<button
 				class="control save-btn"
 				class:failed={saveFailed}
@@ -315,6 +337,54 @@
 	.history {
 		display: inline-flex;
 		gap: var(--space-2);
+	}
+
+	.copy-all {
+		position: relative;
+		display: flex;
+	}
+
+	.copy-all summary {
+		flex: 1;
+		list-style: none;
+		white-space: nowrap;
+	}
+
+	.copy-all summary::-webkit-details-marker {
+		display: none;
+	}
+
+	.options {
+		position: absolute;
+		left: 0;
+		top: 100%;
+		z-index: 2;
+		margin-top: 4px;
+		display: flex;
+		flex-direction: column;
+		background: var(--surface);
+		border: 1px solid var(--grout);
+		border-radius: var(--radius-sm);
+		padding: 4px;
+		gap: 2px;
+		box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+	}
+
+	.options button {
+		font-family: var(--font-mono);
+		font-size: 0.76rem;
+		text-align: left;
+		white-space: nowrap;
+		border: none;
+		background: none;
+		color: var(--chalk);
+		padding: var(--space-1) var(--space-2);
+		border-radius: 4px;
+		cursor: pointer;
+	}
+
+	.options button:hover {
+		background: var(--raised-hi);
 	}
 
 	.save-btn {
