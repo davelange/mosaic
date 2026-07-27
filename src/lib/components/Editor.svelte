@@ -24,6 +24,7 @@
 	import { savePalette } from '$lib/storage';
 	import { newId } from '$lib/id';
 	import { flip } from 'svelte/animate';
+	import Ramp from './Ramp.svelte';
 	import Swatch from './Swatch.svelte';
 
 	// Slide tiles to their new spots when a re-roll reshuffles the light-to-dark
@@ -56,6 +57,9 @@
 			.map((color, index) => ({ color, index }))
 			.sort((a, b) => byLightness(a.color.hex, b.color.hex)),
 	);
+
+	// UI-only: showing scales never touches palette state or history.
+	let showScales = $state(false);
 
 	let copyAllOpen = $state(false);
 	let copiedAll = $state(false);
@@ -150,6 +154,16 @@
 			{/each}
 		</ul>
 
+		{#if showScales}
+			<ul class="scales">
+				{#each sorted as { color, index } (index)}
+					<li class="scale" animate:flip={{ duration: flipDuration }}>
+						<Ramp hex={color.hex} />
+					</li>
+				{/each}
+			</ul>
+		{/if}
+
 		<div class="controls">
 			<button
 				class="control primary"
@@ -199,6 +213,18 @@
 					<Redo size={16} />
 				</button>
 			</span>
+
+			<button
+				class="control"
+				class:pressed={showScales}
+				onclick={() => (showScales = !showScales)}
+				aria-pressed={showScales}
+				title={showScales
+					? 'Hide the tint and shade scales'
+					: 'Show a tint and shade scale for each color'}
+			>
+				Scales
+			</button>
 
 			<details class="copy-all" bind:open={copyAllOpen}>
 				<summary class="control" title="Copy the whole palette">
@@ -280,6 +306,20 @@
 		flex: 1 1 0;
 		min-width: 0;
 		display: flex;
+	}
+
+	.scales {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: var(--grout-gap);
+	}
+
+	.pressed {
+		background: var(--raised-hi);
+		border-color: var(--grout-hi);
 	}
 
 	.controls {
