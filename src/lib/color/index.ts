@@ -67,15 +67,28 @@ export function rgbToOklab({ r, g, b }: Rgb): Oklab {
 	};
 }
 
-export function oklabToRgb({ L, a, b }: Oklab): Rgb {
+/** OKLab → linear sRGB, unclamped — channels may fall outside [0, 1]. */
+function oklabToLinearRgb({ L, a, b }: Oklab): [number, number, number] {
 	const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
 	const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
 	const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
-	const lr = 4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s;
-	const lg = -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s;
-	const lb = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
+	return [
+		4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+		-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+		-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+	];
+}
+
+export function oklabToRgb(lab: Oklab): Rgb {
+	const [lr, lg, lb] = oklabToLinearRgb(lab);
 	const channel = (c: number) => clamp255(linearToSrgb(clamp01(c)) * 255);
 	return { r: channel(lr), g: channel(lg), b: channel(lb) };
+}
+
+/** True when the color fits in sRGB (unclamped linear channels in [0, 1]). */
+export function oklabInGamut(lab: Oklab): boolean {
+	const eps = 1e-6;
+	return oklabToLinearRgb(lab).every((c) => c >= -eps && c <= 1 + eps);
 }
 
 export function hexToOklab(hex: string): Oklab {
@@ -100,6 +113,30 @@ export function oklabToOklch({ L, a, b }: Oklab): Oklch {
 	const C = Math.hypot(a, b);
 	const h = ((Math.atan2(b, a) * 180) / Math.PI + 360) % 360;
 	return { L, C, h };
+}
+
+export function oklchToOklab({ L, C, h }: Oklch): Oklab {
+	const rad = (h * Math.PI) / 180;
+	return { L, a: C * Math.cos(rad), b: C * Math.sin(rad) };
+}
+
+/**
+ * OKLCH → hex, gamut-mapping hue-true: out-of-gamut colors are pulled
+ * into sRGB by binary-searching the largest in-gamut chroma at fixed
+ * L and h, rather than clamping RGB channels (which shifts hue).
+ */
+export function oklchToHex({ L, C, h }: Oklch): string {
+	if (oklabInGamut(oklchToOklab({ L, C, h }))) {
+		return oklabToHex(oklchToOklab({ L, C, h }));
+	}
+	let lo = 0;
+	let hi = C;
+	for (let i = 0; i < 20 && hi - lo > 0.0005; i++) {
+		const mid = (lo + hi) / 2;
+		if (oklabInGamut(oklchToOklab({ L, C: mid, h }))) lo = mid;
+		else hi = mid;
+	}
+	return oklabToHex(oklchToOklab({ L, C: lo, h }));
 }
 
 export interface Hsl {
