@@ -3,7 +3,9 @@
 	import { byLightness } from '$lib/color';
 	import {
 		toCssVariables,
+		toCssVariablesWithScales,
 		toJsonArray,
+		toTailwindConfig,
 		toTailwindTheme,
 	} from '$lib/color/export';
 	import { encodePalette } from '$lib/codec';
@@ -206,11 +208,19 @@
 					<button onclick={() => copyAll(toCssVariables(store.hexes))}>
 						CSS variables
 					</button>
+					<button
+						onclick={() => copyAll(toCssVariablesWithScales(store.hexes))}
+					>
+						CSS variables + scales
+					</button>
 					<button onclick={() => copyAll(toJsonArray(store.hexes))}>
 						JSON
 					</button>
 					<button onclick={() => copyAll(toTailwindTheme(store.hexes))}>
 						Tailwind v4
+					</button>
+					<button onclick={() => copyAll(toTailwindConfig(store.hexes))}>
+						Tailwind v3 config
 					</button>
 				</div>
 			</details>
