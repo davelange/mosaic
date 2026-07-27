@@ -8,8 +8,10 @@
 	} = $props();
 
 	let dragging = $state(false);
+	let browseInput: HTMLInputElement;
+	let cameraInput: HTMLInputElement;
 
-	/** Single entry point for all three input paths: pick, drop, paste. */
+	/** Single entry point for all input paths: browse, camera, drop, paste. */
 	function submit(file: File | null | undefined) {
 		if (!file) return;
 		if (!file.type.startsWith('image/')) {
@@ -50,16 +52,32 @@
 
 <svelte:window onpaste={onPaste} />
 
-<label
+<div
 	class="tray"
 	class:dragging
+	role="button"
+	tabindex="0"
 	ondragover={onDragOver}
 	ondragleave={() => {
 		dragging = false;
 	}}
 	ondrop={onDrop}
+	onclick={() => browseInput.click()}
+	onkeydown={(event) => {
+		if (event.key === 'Enter' || event.key === ' ') {
+			event.preventDefault();
+			browseInput.click();
+		}
+	}}
 >
 	<input
+		bind:this={browseInput}
+		type="file"
+		accept="image/*"
+		onchange={onFileChange}
+	/>
+	<input
+		bind:this={cameraInput}
 		type="file"
 		accept="image/*"
 		capture="environment"
@@ -70,9 +88,18 @@
 	<span class="corner bl" aria-hidden="true"></span>
 	<span class="corner br" aria-hidden="true"></span>
 	<span class="headline">{dragging ? 'Drop it in' : 'Drop a photo here'}</span>
-	<span class="hint">click to browse · snap a photo · paste from clipboard</span
+	<span class="hint">click to browse · paste from clipboard</span>
+	<button
+		type="button"
+		class="camera"
+		onclick={(event) => {
+			event.stopPropagation();
+			cameraInput.click();
+		}}
 	>
-</label>
+		Take a photo
+	</button>
+</div>
 
 <style>
 	/* A light table / developer tray — the register frame invites you to
@@ -162,5 +189,34 @@
 
 	.tray input {
 		display: none;
+	}
+
+	/* Camera capture is only meaningful on devices with a camera behind a
+	   coarse pointer — on desktop the browse/drop/paste paths already cover it. */
+	.camera {
+		display: none;
+		margin-top: var(--space-2);
+		padding: var(--space-2) var(--space-4);
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		letter-spacing: 0.06em;
+		color: var(--chalk);
+		background: transparent;
+		border: 1px solid var(--grout-hi);
+		border-radius: var(--radius);
+		cursor: pointer;
+		transition:
+			border-color 0.16s ease,
+			background 0.16s ease;
+	}
+
+	.camera:hover {
+		border-color: var(--safelight);
+	}
+
+	@media (pointer: coarse) {
+		.camera {
+			display: inline-flex;
+		}
 	}
 </style>
