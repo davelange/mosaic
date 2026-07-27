@@ -86,6 +86,11 @@ export function oklabToHex(lab: Oklab): string {
 	return rgbToHex(oklabToRgb(lab));
 }
 
+/** Comparator ordering hex colors light to dark by OKLab lightness. */
+export function byLightness(a: string, b: string): number {
+	return hexToOklab(b).L - hexToOklab(a).L;
+}
+
 /** Euclidean distance in OKLab — a perceptual color difference. */
 export function deltaE(x: Oklab, y: Oklab): number {
 	return Math.hypot(x.L - y.L, x.a - y.a, x.b - y.b);

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { copyText } from '$lib/clipboard';
+	import { byLightness } from '$lib/color';
 	import { encodePalette } from '$lib/codec';
 	import Dices from '@lucide/svelte/icons/dices';
 	import Undo from '@lucide/svelte/icons/undo';
@@ -15,7 +16,16 @@
 	} from '$lib/transform';
 	import { savePalette } from '$lib/storage';
 	import { newId } from '$lib/id';
+	import { flip } from 'svelte/animate';
 	import Swatch from './Swatch.svelte';
+
+	// Slide tiles to their new spots when a re-roll reshuffles the light-to-dark
+	// order; honour a reduced-motion preference by snapping instead.
+	const flipDuration =
+		typeof matchMedia !== 'undefined' &&
+		matchMedia('(prefers-reduced-motion: reduce)').matches
+			? 0
+			: 280;
 
 	let {
 		store,
@@ -31,6 +41,14 @@
 
 	const count = $derived(store.state.colors.length);
 	const hasPool = $derived(store.state.pool !== null);
+
+	// Display the palette light to dark, keeping each color's original index so
+	// lock/remove operations still target the right entry in state.
+	const sorted = $derived(
+		store.state.colors
+			.map((color, index) => ({ color, index }))
+			.sort((a, b) => byLightness(a.color.hex, b.color.hex)),
+	);
 
 	let copyAllOpen = $state(false);
 	let copiedAll = $state(false);
@@ -110,14 +128,18 @@
 
 	<div class="action-bar">
 		<ul class="mosaic">
-			{#each store.state.colors as color, i (i)}
-				<Swatch
-					{color}
-					index={i}
-					canRemove={count > MIN_COLORS}
-					ontogglelock={() => store.apply((s) => toggleLock(s, i))}
-					onremove={() => store.apply((s) => removeColor(s, i))}
-				/>
+			{#each sorted as { color, index }, i (index)}
+				<li class="cell" animate:flip={{ duration: flipDuration }}>
+					<Swatch
+						{color}
+						index={i}
+						first={i === 0}
+						last={i === sorted.length - 1}
+						canRemove={count > MIN_COLORS}
+						ontogglelock={() => store.apply((s) => toggleLock(s, index))}
+						onremove={() => store.apply((s) => removeColor(s, index))}
+					/>
+				</li>
 			{/each}
 		</ul>
 
@@ -220,6 +242,12 @@
 		background: var(--grout);
 		border-radius: var(--radius);
 		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+	}
+
+	.cell {
+		flex: 1 1 0;
+		min-width: 0;
+		display: flex;
 	}
 
 	.controls {

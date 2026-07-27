@@ -7,12 +7,16 @@
 		color,
 		canRemove,
 		index = 0,
+		first = false,
+		last = false,
 		ontogglelock,
 		onremove,
 	}: {
 		color: PaletteColor;
 		canRemove: boolean;
 		index?: number;
+		first?: boolean;
+		last?: boolean;
 		ontogglelock: () => void;
 
 		onremove: () => void;
@@ -37,10 +41,12 @@
 	}
 </script>
 
-<li class="tile" class:locked={color.locked} style="--i: {index}">
+<div class="tile" class:locked={color.locked} style="--i: {index}">
 	<button
 		class="face"
 		class:darkInk
+		class:roundStart={first}
+		class:roundEnd={last}
 		style:background={color.hex}
 		onclick={() => copy(color.hex)}
 		aria-label={`Copy ${color.hex}`}
@@ -78,7 +84,7 @@
 			✕
 		</button>
 	</div>
-</li>
+</div>
 
 <style>
 	.tile {
@@ -116,12 +122,12 @@
 		transition: background-color 0.4s ease;
 	}
 
-	.tile:first-child .face {
+	.face.roundStart {
 		border-top-left-radius: var(--radius-sm);
 		border-bottom-left-radius: var(--radius-sm);
 	}
 
-	.tile:last-child .face {
+	.face.roundEnd {
 		border-top-right-radius: var(--radius-sm);
 		border-bottom-right-radius: var(--radius-sm);
 	}

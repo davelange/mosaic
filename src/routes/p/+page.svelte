@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { byLightness } from '$lib/color';
 	import { deletePalette, loadPalettes, type SavedPalette } from '$lib/storage';
 	import { onMount } from 'svelte';
 
@@ -30,7 +31,7 @@
 						<img src={palette.thumbnail} alt="" />
 					{/if}
 					<span class="strip">
-						{#each palette.colors as hex, i (i)}
+						{#each [...palette.colors].sort(byLightness) as hex, i (i)}
 							<span class="cell" style:background={hex}></span>
 						{/each}
 					</span>
