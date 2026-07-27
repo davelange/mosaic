@@ -9,6 +9,7 @@
 		index = 0,
 		first = false,
 		last = false,
+		flatBottom = false,
 		ontogglelock,
 		onremove,
 	}: {
@@ -17,6 +18,8 @@
 		index?: number;
 		first?: boolean;
 		last?: boolean;
+		/** True while a scale strip hangs below — the strip takes the corner. */
+		flatBottom?: boolean;
 		ontogglelock: () => void;
 
 		onremove: () => void;
@@ -47,6 +50,7 @@
 		class:darkInk
 		class:roundStart={first}
 		class:roundEnd={last}
+		class:flatBottom
 		style:background={color.hex}
 		onclick={() => copy(color.hex)}
 		aria-label={`Copy ${color.hex}`}
@@ -89,7 +93,6 @@
 <style>
 	.tile {
 		position: relative;
-		flex: 1 1 0;
 		min-width: 0;
 		display: flex;
 		/* Develop-in: color surfaces out of graphite, staggered like a
@@ -130,6 +133,11 @@
 	.face.roundEnd {
 		border-top-right-radius: var(--radius-sm);
 		border-bottom-right-radius: var(--radius-sm);
+	}
+
+	.face.flatBottom {
+		border-bottom-left-radius: 0;
+		border-bottom-right-radius: 0;
 	}
 
 	.locked .face {

@@ -6,7 +6,9 @@
 			"scripts/**/*.mjs",
 			"*.ts",
 			"*.json",
-			"!package-lock.json"
+			"!package-lock.json",
+			"!.worktrees",
+			"!.claude"
 		]
 	},
 	"formatter": { "enabled": true, "indentStyle": "tab" },

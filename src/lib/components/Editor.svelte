@@ -8,7 +8,7 @@
 		toTailwindConfig,
 		toTailwindTheme,
 	} from '$lib/color/export';
-	import { encodePalette } from '$lib/codec';
+	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Dices from '@lucide/svelte/icons/dices';
 	import Undo from '@lucide/svelte/icons/undo';
 	import Redo from '@lucide/svelte/icons/redo';
@@ -24,6 +24,7 @@
 	import { savePalette } from '$lib/storage';
 	import { newId } from '$lib/id';
 	import { flip } from 'svelte/animate';
+	import { slide } from 'svelte/transition';
 	import Ramp from './Ramp.svelte';
 	import Swatch from './Swatch.svelte';
 
@@ -75,9 +76,6 @@
 		}, 1200);
 	}
 
-	let linkCopied = $state(false);
-	let linkTimer: ReturnType<typeof setTimeout> | undefined;
-
 	let saved = $state(false);
 	let saveFailed = $state(false);
 	let savedTimer: ReturnType<typeof setTimeout> | undefined;
@@ -106,15 +104,6 @@
 		clearTimeout(savedTimer);
 		savedTimer = setTimeout(() => {
 			saved = false;
-		}, 1200);
-	}
-
-	async function copyLink() {
-		const url = `${location.origin}/p/${encodePalette(store.hexes)}`;
-		linkCopied = await copyText(url);
-		clearTimeout(linkTimer);
-		linkTimer = setTimeout(() => {
-			linkCopied = false;
 		}, 1200);
 	}
 
@@ -154,23 +143,37 @@
 						index={i}
 						first={i === 0}
 						last={i === sorted.length - 1}
+						flatBottom={showScales}
 						canRemove={count > MIN_COLORS}
 						ontogglelock={() => store.apply((s) => toggleLock(s, index))}
 						onremove={() => store.apply((s) => removeColor(s, index))}
 					/>
+					{#if showScales}
+						<div transition:slide={{ duration: flipDuration }}>
+							<Ramp
+								hex={color.hex}
+								first={i === 0}
+								last={i === sorted.length - 1}
+							/>
+						</div>
+					{/if}
 				</li>
 			{/each}
 		</ul>
 
-		{#if showScales}
-			<ul class="scales">
-				{#each sorted as { color, index } (index)}
-					<li class="scale" animate:flip={{ duration: flipDuration }}>
-						<Ramp hex={color.hex} />
-					</li>
-				{/each}
-			</ul>
-		{/if}
+		<button
+			class="seam"
+			onclick={() => (showScales = !showScales)}
+			aria-expanded={showScales}
+			title={showScales
+				? 'Hide the tint and shade scales'
+				: 'Show a tint and shade scale for each color'}
+		>
+			<span class="chev" class:open={showScales} aria-hidden="true">
+				<ChevronDown size={13} />
+			</span>
+			Scales
+		</button>
 
 		<div class="controls">
 			<button
@@ -208,78 +211,70 @@
 
 			<span class="history">
 				<button
-					class="control"
+					class="step"
 					onclick={() => store.undo()}
 					disabled={!store.canUndo}
 					aria-label="Undo"
 					title="Undo"
 				>
-					<Undo size={16} aria-hidden="true" />
+					<Undo size={15} aria-hidden="true" />
 				</button>
 				<button
-					class="control"
+					class="step"
 					onclick={() => store.redo()}
 					disabled={!store.canRedo}
 					aria-label="Redo"
 					title="Redo"
 				>
-					<Redo size={16} aria-hidden="true" />
+					<Redo size={15} aria-hidden="true" />
 				</button>
 			</span>
 
-			<button
-				class="control"
-				class:pressed={showScales}
-				onclick={() => (showScales = !showScales)}
-				aria-pressed={showScales}
-				title={showScales
-					? 'Hide the tint and shade scales'
-					: 'Show a tint and shade scale for each color'}
-			>
-				Scales
-			</button>
+			<span class="output">
+				<details
+					class="copy-all"
+					bind:this={copyAllEl}
+					bind:open={copyAllOpen}
+					onfocusout={(event) => {
+						if (
+							!event.currentTarget.contains(event.relatedTarget as Node | null)
+						)
+							copyAllOpen = false;
+					}}
+				>
+					<summary class="control" title="Copy the whole palette">
+						{copiedAll ? 'Copied' : 'Copy all'}
+					</summary>
+					<div class="options" role="group" aria-label="Copy the palette as">
+						<button onclick={() => copyAll(toCssVariables(store.hexes))}>
+							CSS variables
+						</button>
+						<button
+							onclick={() => copyAll(toCssVariablesWithScales(store.hexes))}
+						>
+							CSS variables + scales
+						</button>
+						<button onclick={() => copyAll(toJsonArray(store.hexes))}>
+							JSON
+						</button>
+						<button onclick={() => copyAll(toTailwindTheme(store.hexes))}>
+							Tailwind v4
+						</button>
+						<button onclick={() => copyAll(toTailwindConfig(store.hexes))}>
+							Tailwind v3 config
+						</button>
+					</div>
+				</details>
 
-			<details
-				class="copy-all"
-				bind:this={copyAllEl}
-				bind:open={copyAllOpen}
-				onfocusout={(event) => {
-					if (!event.currentTarget.contains(event.relatedTarget as Node | null))
-						copyAllOpen = false;
-				}}
-			>
-				<summary class="control" title="Copy the whole palette">
-					{copiedAll ? 'Copied' : 'Copy all'}
-				</summary>
-				<div class="options" role="group" aria-label="Copy the palette as">
-					<button onclick={() => copyAll(toCssVariables(store.hexes))}>
-						CSS variables
-					</button>
-					<button
-						onclick={() => copyAll(toCssVariablesWithScales(store.hexes))}
-					>
-						CSS variables + scales
-					</button>
-					<button onclick={() => copyAll(toJsonArray(store.hexes))}>
-						JSON
-					</button>
-					<button onclick={() => copyAll(toTailwindTheme(store.hexes))}>
-						Tailwind v4
-					</button>
-					<button onclick={() => copyAll(toTailwindConfig(store.hexes))}>
-						Tailwind v3 config
-					</button>
-				</div>
-			</details>
-
-			<button
-				class="control save-btn"
-				class:failed={saveFailed}
-				onclick={save}
-				title="Save this palette in your browser"
-			>
-				{saveFailed ? "Couldn't save" : saved ? 'Saved' : 'Save'}
-			</button>
+				<button
+					class="control"
+					class:failed={saveFailed}
+					onclick={save}
+					title="Save this palette in your browser"
+				>
+					{saveFailed ? "Couldn't save" : saved ? 'Saved' : 'Save'}
+				</button>
+			</span>
 		</div>
 	</div>
 </div>
@@ -288,9 +283,19 @@
 	.wrapper {
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
 		align-items: center;
 		height: 100%;
+	}
+
+	/* Auto margins center the content like justify-content did, but when
+	   open scales make it taller than the viewport the top stays
+	   reachable and the page scrolls instead of clipping. */
+	.wrapper > :first-child {
+		margin-top: auto;
+	}
+
+	.wrapper > :last-child {
+		margin-bottom: auto;
 	}
 
 	.image {
@@ -327,20 +332,51 @@
 		flex: 1 1 0;
 		min-width: 0;
 		display: flex;
-	}
-
-	.scales {
-		list-style: none;
-		margin: 0;
-		padding: 0;
-		display: flex;
 		flex-direction: column;
 		gap: var(--grout-gap);
 	}
 
-	.pressed {
-		background: var(--raised-hi);
-		border-color: var(--grout-hi);
+	/* The mosaic's foot: a slim tab on the seam it opens, captioned in
+	   the lab's monospace voice. */
+	.seam {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+		margin-top: calc(var(--grout-gap) - var(--space-2));
+		padding: 3px 0 4px;
+		border: 1px solid var(--grout);
+		background: var(--surface);
+		color: var(--fog);
+		border-radius: 0 0 var(--radius) var(--radius);
+		font-family: var(--font-mono);
+		font-size: 0.62rem;
+		letter-spacing: 0.18em;
+		text-transform: uppercase;
+		cursor: pointer;
+		transition:
+			color 0.14s ease,
+			background 0.14s ease;
+	}
+
+	.seam:hover {
+		color: var(--mist);
+		background: var(--raised);
+	}
+
+	.chev {
+		display: inline-flex;
+		transition: transform 0.2s ease;
+	}
+
+	.chev.open {
+		transform: rotate(180deg);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.chev {
+			transition: none;
+		}
 	}
 
 	.controls {
@@ -380,6 +416,9 @@
 	}
 
 	.step {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
 		width: 1.6rem;
 		height: 1.6rem;
 		border: none;
@@ -407,9 +446,23 @@
 		text-align: center;
 	}
 
+	/* Undo/redo share one chip, the same grammar as the count stepper:
+	   a bordered instrument holding two quiet steps. */
 	.history {
 		display: inline-flex;
+		align-items: center;
+		gap: var(--space-1);
+		border: 1px solid var(--grout);
+		background: var(--raised);
+		border-radius: var(--radius-sm);
+		padding: 3px;
+	}
+
+	.output {
+		display: flex;
+		align-items: stretch;
 		gap: var(--space-2);
+		margin-left: auto;
 	}
 
 	.copy-all {
@@ -458,9 +511,5 @@
 
 	.options button:hover {
 		background: var(--raised-hi);
-	}
-
-	.save-btn {
-		margin-left: auto;
 	}
 </style>

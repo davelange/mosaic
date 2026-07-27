@@ -7,7 +7,11 @@
 		STEP_LIGHTNESS,
 	} from '$lib/color/ramp';
 
-	let { hex }: { hex: string } = $props();
+	let {
+		hex,
+		first = false,
+		last = false,
+	}: { hex: string; first?: boolean; last?: boolean } = $props();
 
 	const ramp = $derived(buildRamp(hex));
 
@@ -28,8 +32,8 @@
 		<button
 			class="cell"
 			class:darkInk={STEP_LIGHTNESS[i] > 0.62}
-			class:roundStart={i === 0}
-			class:roundEnd={i === RAMP_STEPS.length - 1}
+			class:bottomStart={first && i === RAMP_STEPS.length - 1}
+			class:bottomEnd={last && i === RAMP_STEPS.length - 1}
 			style:background={ramp[step]}
 			onclick={() => copy(step)}
 			title={`Copy ${ramp[step]} (${step})`}
@@ -43,34 +47,32 @@
 </div>
 
 <style>
-	/* A slimmer echo of the mosaic: same grout, tighter cells. */
+	/* A test strip for the swatch above: the same color at stepped
+	   exposures, hanging inside the mosaic's own grout. */
 	.strip {
 		display: flex;
+		flex-direction: column;
 		gap: var(--grout-gap);
-		padding: var(--grout-gap);
-		background: var(--grout);
-		border-radius: var(--radius-sm);
 	}
 
 	.cell {
 		position: relative;
-		flex: 1 1 0;
-		min-width: 0;
-		height: 1.4rem;
+		width: 100%;
+		height: 1.25rem;
 		border: none;
 		padding: 0;
 		cursor: pointer;
 		transition: background-color 0.4s ease;
 	}
 
-	.cell.roundStart {
-		border-top-left-radius: 4px;
-		border-bottom-left-radius: 4px;
+	/* The strip ends the mosaic when open: outer bottom corners follow
+	   the same small radius the swatch faces use. */
+	.cell.bottomStart {
+		border-bottom-left-radius: var(--radius-sm);
 	}
 
-	.cell.roundEnd {
-		border-top-right-radius: 4px;
-		border-bottom-right-radius: 4px;
+	.cell.bottomEnd {
+		border-bottom-right-radius: var(--radius-sm);
 	}
 
 	.copied {
@@ -90,12 +92,10 @@
 		text-shadow: none;
 	}
 
-	/* Taller cells where fingers do the tapping: at 360px the strip is
-	   ~342px wide, so 11 cells land near 28px each — keep the height at
-	   32px so the target stays comfortable. */
-	@media (pointer: coarse), (max-width: 40rem) {
+	/* Columns are finger-wide, so height is the tap-target axis. */
+	@media (pointer: coarse) {
 		.cell {
-			height: 2rem;
+			height: 1.5rem;
 		}
 	}
 </style>
