@@ -2,8 +2,9 @@
 
 Turn any photo into a color palette. Snap or upload an image, get five
 perceptually distinct colors extracted from it, lock the ones you like and
-re-roll the rest, then copy the values (hex, rgb, hsl, oklch), save the
-palette in your browser, or share it as a link.
+re-roll the rest, expand each color into a tint/shade scale, then copy the
+values (hex, rgb, hsl, oklch), export the whole palette (CSS variables,
+JSON, Tailwind), save it in your browser, or share it as a link.
 
 Fully static, no accounts, no backend — palettes live in localStorage and
 share links carry the colors in the URL.
@@ -20,6 +21,11 @@ diversity-filtered default palette (greedy by weight, skipping candidates
 within ΔE 0.1 of a pick) and powers per-color re-rolls. Palette operations
 are pure `(PaletteState) => PaletteState` transformations over an undo/redo
 stack — new operations (tweaks, harmonize, …) plug into the same contract.
+
+Each color can also fan out into an 11-step tint/shade ramp (Tailwind-style
+50–950), computed in OKLCH with the source hue held constant and mapped back
+to hex gamut-aware. The same ramps feed the whole-palette exports: CSS
+variables (flat or with scales), JSON, and Tailwind v4 theme / v3 config.
 
 Phase 1 keeps the UI deliberately minimal; the focus is extraction and
 rebalancing quality.

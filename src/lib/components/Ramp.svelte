@@ -23,7 +23,7 @@
 	}
 </script>
 
-<div class="strip">
+<div class="strip" role="group" aria-label={`Tint and shade scale for ${hex}`}>
 	{#each RAMP_STEPS as step, i (step)}
 		<button
 			class="cell"
@@ -88,5 +88,14 @@
 	.cell.darkInk .copied {
 		color: rgba(0, 0, 0, 0.68);
 		text-shadow: none;
+	}
+
+	/* Taller cells where fingers do the tapping: at 360px the strip is
+	   ~342px wide, so 11 cells land near 28px each — keep the height at
+	   32px so the target stays comfortable. */
+	@media (pointer: coarse), (max-width: 40rem) {
+		.cell {
+			height: 2rem;
+		}
 	}
 </style>

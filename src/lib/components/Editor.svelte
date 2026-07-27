@@ -62,6 +62,7 @@
 	let showScales = $state(false);
 
 	let copyAllOpen = $state(false);
+	let copyAllEl: HTMLDetailsElement | undefined = $state();
 	let copiedAll = $state(false);
 	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -118,6 +119,13 @@
 	}
 
 	function onKeydown(event: KeyboardEvent) {
+		// Native <details> has no Escape behavior; close the copy-all menu
+		// and hand focus back to its summary so keyboard users aren't lost.
+		if (event.key === 'Escape' && copyAllOpen) {
+			copyAllOpen = false;
+			copyAllEl?.querySelector('summary')?.focus();
+			return;
+		}
 		if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z')
 			return;
 		event.preventDefault();
@@ -172,8 +180,9 @@
 				title={hasPool
 					? 'Replace unlocked colors with new ones from the image'
 					: 'Re-roll needs the source image'}
+				aria-label="Re-roll unlocked colors"
 			>
-				<Dices size={16} />
+				<Dices size={16} aria-hidden="true" />
 			</button>
 
 			<span class="stepper" title="How many colors to pull">
@@ -202,15 +211,19 @@
 					class="control"
 					onclick={() => store.undo()}
 					disabled={!store.canUndo}
+					aria-label="Undo"
+					title="Undo"
 				>
-					<Undo size={16} />
+					<Undo size={16} aria-hidden="true" />
 				</button>
 				<button
 					class="control"
 					onclick={() => store.redo()}
 					disabled={!store.canRedo}
+					aria-label="Redo"
+					title="Redo"
 				>
-					<Redo size={16} />
+					<Redo size={16} aria-hidden="true" />
 				</button>
 			</span>
 
@@ -226,11 +239,19 @@
 				Scales
 			</button>
 
-			<details class="copy-all" bind:open={copyAllOpen}>
+			<details
+				class="copy-all"
+				bind:this={copyAllEl}
+				bind:open={copyAllOpen}
+				onfocusout={(event) => {
+					if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+						copyAllOpen = false;
+				}}
+			>
 				<summary class="control" title="Copy the whole palette">
 					{copiedAll ? 'Copied' : 'Copy all'}
 				</summary>
-				<div class="options">
+				<div class="options" role="group" aria-label="Copy the palette as">
 					<button onclick={() => copyAll(toCssVariables(store.hexes))}>
 						CSS variables
 					</button>
@@ -326,7 +347,9 @@
 		display: flex;
 		align-items: stretch;
 		gap: var(--space-2);
-		flex-wrap: no-wrap;
+		/* The full set of controls is ~500px wide; let rows form on
+		   narrow screens instead of overflowing the action bar. */
+		flex-wrap: wrap;
 	}
 
 	.failed {

@@ -41,6 +41,19 @@ Web Worker:
 The pool — not just the 5 picks — is kept on the palette state, which is what
 powers re-roll.
 
+## Update — 2026-07-27: scales and Tailwind exports
+
+The ramps feature has landed. Every palette color can now expand into an
+11-step tint/shade scale (Tailwind-style 50–950): `buildRamp`
+(`src/lib/color/ramp.ts`) works in OKLCH with the source hue held constant,
+pins each step to a tuned lightness target, tapers chroma toward the
+extremes, and converts back to hex gamut-aware. In the editor, a **Scales**
+toggle reveals a per-color strip (`src/lib/components/Ramp.svelte`) with
+click-to-copy cells, and a **Copy all** menu exports the palette in five
+formats — CSS variables, CSS variables + scales, JSON, Tailwind v4 theme,
+and Tailwind v3 config (`src/lib/color/export.ts`, with slugs from
+`namePalette` keying the named exports). All 76 tests across 10 files pass.
+
 ## How re-roll works
 
 Re-roll (`reroll` in `src/lib/transform/index.ts`) is a pure
