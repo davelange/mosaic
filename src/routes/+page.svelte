@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Editor from '$lib/components/Editor.svelte';
+	import ShaderBackground from '$lib/components/ShaderBackground.svelte';
 	import UploadSurface from '$lib/components/UploadSurface.svelte';
 	import { chrome } from '$lib/chrome.svelte';
 	import { EditorStore } from '$lib/editor.svelte';
@@ -161,6 +162,7 @@
 {/if}
 
 {#if session}
+	<ShaderBackground colors={session.store.hexes} />
 	<Editor
 		store={session.store}
 		imageUrl={session.previewUrl}
