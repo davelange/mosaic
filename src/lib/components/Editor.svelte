@@ -26,6 +26,7 @@
 	import { flip } from 'svelte/animate';
 	import { slide } from 'svelte/transition';
 	import Families from './Families.svelte';
+	import FamilyTweaks from './FamilyTweaks.svelte';
 	import Ramp from './Ramp.svelte';
 	import Swatch from './Swatch.svelte';
 
@@ -67,6 +68,7 @@
 	// swatch of its own focuses nothing — dimming the whole mosaic to
 	// highlight an empty set just reads as a fault.
 	let selectedFamily = $state<string | null>(null);
+	let mosaicEl: HTMLElement | undefined = $state();
 	const focused = $derived(
 		store.state.colors.some((color) => color.family === selectedFamily)
 			? selectedFamily
@@ -147,10 +149,15 @@
 
 	<div class="action-bar">
 		{#if store.state.families.length > 0}
-			<Families {store} bind:selected={selectedFamily} />
+			<Families
+				{store}
+				bind:selected={selectedFamily}
+				order={sorted}
+				mosaic={mosaicEl}
+			/>
 		{/if}
 
-		<ul class="mosaic" class:focusing={focused !== null}>
+		<ul class="mosaic" class:focusing={focused !== null} bind:this={mosaicEl}>
 			{#each sorted as { color, index }, i (index)}
 				<li
 					class="cell"
@@ -193,6 +200,8 @@
 			</span>
 			Scales
 		</button>
+
+		<FamilyTweaks {store} selected={selectedFamily} />
 
 		<div class="controls">
 			<button

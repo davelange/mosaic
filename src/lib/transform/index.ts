@@ -233,6 +233,19 @@ export function addColor(state: PaletteState): PaletteState {
 }
 
 /**
+ * The strongest candidate a family still has spare: its representative if
+ * the palette hasn't taken it, else the heaviest member left.
+ */
+function spareFrom(family: ColorFamily, inUse: Set<string>): string | null {
+	const first = representative(family);
+	return (
+		[first, ...family.members.filter((member) => member !== first)].find(
+			(member) => !inUse.has(member.hex),
+		)?.hex ?? null
+	);
+}
+
+/**
  * Append a family's strongest unused candidate. The overview shows families
  * the palette never picked up, and this is how one gets in.
  */
@@ -244,19 +257,43 @@ export function addFromFamily(
 	const group = state.families.find((f) => f.name === family);
 	if (!group) return state;
 	const inUse = new Set(state.colors.map((color) => color.base));
-	const first = representative(group);
-	const candidate = [
-		first,
-		...group.members.filter((member) => member !== first),
-	].find((member) => !inUse.has(member.hex));
-	if (!candidate) return state;
+	const spare = spareFrom(group, inUse);
+	if (!spare) return state;
 	return {
 		...state,
 		colors: [
 			...state.colors,
-			newColor(candidate.hex, state.families, (f) => familyTweak(state, f)),
+			newColor(spare, state.families, (f) => familyTweak(state, f)),
 		],
 	};
+}
+
+/**
+ * Hand one palette slot from its family to another — the palette keeps its
+ * size and loses a color here to gain one there. This is how the balance
+ * between families gets adjusted: not by adding and removing, but by
+ * moving a slot across.
+ *
+ * The color's own base is exempt from the in-use check, so a slot can be
+ * handed back to the family it came from and land on the same color.
+ */
+export function moveToFamily(
+	state: PaletteState,
+	index: number,
+	family: string,
+): PaletteState {
+	const color = state.colors[index];
+	if (!color || color.locked || color.family === family) return state;
+	const group = state.families.find((f) => f.name === family);
+	if (!group) return state;
+	const inUse = new Set(
+		state.colors.filter((_, i) => i !== index).map((c) => c.base),
+	);
+	const spare = spareFrom(group, inUse);
+	if (!spare) return state;
+	const colors = [...state.colors];
+	colors[index] = newColor(spare, state.families, (f) => familyTweak(state, f));
+	return { ...state, colors };
 }
 
 export function removeColor(state: PaletteState, index: number): PaletteState {

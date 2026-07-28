@@ -8,6 +8,7 @@ import {
 	familyTweak,
 	MAX_COLORS,
 	MIN_COLORS,
+	moveToFamily,
 	NO_TWEAK,
 	nudgeFamily,
 	type PaletteState,
@@ -302,6 +303,60 @@ describe('addFromFamily', () => {
 		expect(addFromFamily(state, 'cyan')).toBe(state);
 		const drained = addFromFamily(addFromFamily(state, 'red'), 'red');
 		expect(addFromFamily(drained, 'red')).toBe(drained);
+	});
+});
+
+describe('moveToFamily', () => {
+	// Three greens and two reds in the pool; the palette opens two-and-one,
+	// so each family still has something spare to hand over.
+	const richPool = [
+		{ hex: at(140, 0.45), weight: 0.3 },
+		{ hex: at(148, 0.6), weight: 0.2 },
+		{ hex: at(152, 0.75), weight: 0.15 },
+		{ hex: at(29, 0.5), weight: 0.2 },
+		{ hex: at(33, 0.7), weight: 0.15 },
+	];
+	const state = createPalette(
+		[at(140, 0.45), at(148, 0.6), at(29, 0.5)],
+		richPool,
+	);
+
+	it('hands a slot to another family without changing the count', () => {
+		const next = moveToFamily(state, 0, 'red');
+		expect(next.colors).toHaveLength(3);
+		expect(next.colors.map((c) => c.family)).toEqual(['red', 'green', 'red']);
+	});
+
+	it('takes a color the palette does not already hold', () => {
+		const next = moveToFamily(state, 0, 'red');
+		const bases = next.colors.map((c) => c.base);
+		expect(new Set(bases).size).toBe(bases.length);
+	});
+
+	it('lets a slot go back to the family it came from', () => {
+		const away = moveToFamily(state, 0, 'red');
+		const back = moveToFamily(away, 0, 'green');
+		expect(back.colors[0].base).toBe(state.colors[0].base);
+	});
+
+	it('brings the new color in at the target family offset', () => {
+		const turned = nudgeFamily(state, 'red', { hue: 15, chroma: 1 });
+		const next = moveToFamily(turned, 0, 'red');
+		expect(next.colors[0].tweak.hue).toBe(15);
+	});
+
+	it('refuses when the target family has nothing spare', () => {
+		// Both reds are in the palette now, so a third slot cannot join them.
+		const drained = moveToFamily(state, 0, 'red');
+		expect(moveToFamily(drained, 1, 'red')).toBe(drained);
+	});
+
+	it('refuses to move a locked color, an unknown family, or a no-op', () => {
+		const locked = toggleLock(state, 0);
+		expect(moveToFamily(locked, 0, 'red')).toBe(locked);
+		expect(moveToFamily(state, 0, 'cyan')).toBe(state);
+		expect(moveToFamily(state, 0, 'green')).toBe(state);
+		expect(moveToFamily(state, 99, 'red')).toBe(state);
 	});
 });
 
