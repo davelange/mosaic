@@ -51,8 +51,9 @@
 {#if current}
 	<div class="panel">
 		{#if tweakable}
+			<!-- No family name here: the panel sits on the rail, and the open
+			     segment right under it is already labelled. -->
 			<div class="sliders">
-				<span class="who">{current.name}</span>
 				<label>
 					<span class="caption">hue</span>
 					<!-- Value read off the event rather than bound: a binding and
@@ -126,14 +127,6 @@
 		flex-wrap: wrap;
 		align-items: center;
 		gap: var(--space-2) var(--space-3);
-	}
-
-	.who {
-		font-family: var(--font-mono);
-		font-size: 0.62rem;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		color: var(--chalk);
 	}
 
 	label {

@@ -53,6 +53,7 @@
 
 	const count = $derived(store.state.colors.length);
 	const hasPool = $derived(store.state.pool !== null);
+	const hasFamilies = $derived(store.state.families.length > 0);
 
 	// Display the palette light to dark, keeping each color's original index so
 	// lock/remove operations still target the right entry in state.
@@ -74,6 +75,17 @@
 		store.state.colors.some((color) => color.family === selectedFamily)
 			? selectedFamily
 			: null,
+	);
+
+	// The photo is the subject right up until you reach for the palette. From
+	// then on it steps back — blurred, with the family strip rising onto it —
+	// and comes forward again the moment you let go. One state drives both so
+	// they arrive and leave together.
+	let hovering = $state(false);
+	let focusing = $state(false);
+	let moving = $state(false);
+	const engaged = $derived(
+		hovering || focusing || moving || selectedFamily !== null,
 	);
 
 	let copyAllOpen = $state(false);
@@ -141,21 +153,52 @@
 
 <div class="wrapper">
 	{#if imageUrl}
-		<img
-			class="image"
-			src={imageUrl}
-			alt="Where these colors were pulled from"
-		/>
+		<div class="frame">
+			<img
+				class="image"
+				src={imageUrl}
+				alt="Where these colors were pulled from"
+			/>
+			<!-- The blur is laid over the photo, not applied to it: filtering
+			     the image itself bleeds its edges out into the page. -->
+			<div class="veil" class:on={engaged} aria-hidden="true"></div>
+		</div>
 	{/if}
 
-	<div class="action-bar">
-		{#if store.state.families.length > 0}
+	<!-- The hover that reveals the strip has a keyboard equal in the focus
+	     handlers, and the controls it wraps are one working set. -->
+	<div
+		class="action-bar"
+		class:ballast={hasFamilies && !engaged}
+		role="group"
+		aria-label="Palette"
+		onpointerenter={() => (hovering = true)}
+		onpointerleave={() => (hovering = false)}
+		onfocusin={(event) =>
+			// Only a keyboard focus counts. A click leaves focus sitting on the
+			// button it hit, which would otherwise pin the strip open long
+			// after the pointer has gone.
+			(focusing =
+				(event.target as HTMLElement | null)?.matches?.(':focus-visible') ??
+				false)}
+		onfocusout={(event) => {
+			if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+				focusing = false;
+		}}
+	>
+		{#if hasFamilies}
 			<Families
 				{store}
 				bind:selected={selectedFamily}
 				order={sorted}
 				mosaic={mosaicEl}
-			/>
+				revealed={engaged}
+				bind:moving
+			>
+				{#snippet tweaks()}
+					<FamilyTweaks {store} selected={selectedFamily} />
+				{/snippet}
+			</Families>
 		{/if}
 
 		<ul class="mosaic" class:focusing={focused !== null} bind:this={mosaicEl}>
@@ -202,8 +245,6 @@
 			</span>
 			Scales
 		</button>
-
-		<FamilyTweaks {store} selected={selectedFamily} />
 
 		<div class="controls">
 			<button
@@ -328,10 +369,40 @@
 		margin-bottom: auto;
 	}
 
-	.image {
+	/* The frame has to end exactly where the photo does — the veil is sized
+	   to it, and any overhang would show as an unblurred sliver. */
+	.frame {
+		position: relative;
+		display: flex;
 		max-width: calc(100% + var(--space-2));
+	}
+
+	.image {
+		display: block;
+		max-width: 100%;
 		max-height: 96vh;
 		border-radius: var(--radius-sm);
+	}
+
+	/* Clipped to the photo's own box, so the blur stops dead at the edge
+	   instead of feathering into the page. */
+	.veil {
+		position: absolute;
+		inset: 0;
+		border-radius: var(--radius-sm);
+		pointer-events: none;
+		backdrop-filter: blur(0px);
+		transition: backdrop-filter 0.32s ease;
+	}
+
+	.veil.on {
+		backdrop-filter: blur(10px);
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.veil {
+			transition: none;
+		}
 	}
 
 	.action-bar {
@@ -340,15 +411,43 @@
 		gap: var(--space-2);
 		max-width: 680px;
 		width: 95%;
-		translate: 0 -4vh;
+		/* Above the veil: the veil is positioned and would otherwise paint
+		   over the rail that overlaps the photo, and blur it along with it. */
+		position: relative;
+		z-index: 1;
+		/* The counterweight to the strip's collapse: while the strip is
+		   hidden it gives up its room, and this holds the same room open
+		   down here so the column's total height — and with it the photo's
+		   position — never changes. */
+		padding-bottom: 0;
+		transition: padding-bottom var(--strip-timing);
 
 		@media screen and (min-width: 40rem) {
 			width: 90%;
 		}
 	}
 
+	.action-bar.ballast {
+		padding-bottom: var(--strip-collapse);
+	}
+
+	/* A touch screen keeps the strip out permanently, so there is never any
+	   room to give back. */
+	@media (hover: none) {
+		.action-bar.ballast {
+			padding-bottom: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.action-bar {
+			transition: none;
+		}
+	}
+
 	.mosaic {
 		list-style: none;
+		/* Clears the strip above. A phone can't spare as much for it. */
 		margin: var(--space-3) 0 0;
 		padding: var(--grout-gap);
 		display: flex;
@@ -356,6 +455,10 @@
 		background: var(--grout);
 		border-radius: var(--radius);
 		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+
+		@media screen and (max-width: 40rem) {
+			margin-top: var(--space-2);
+		}
 	}
 
 	.cell {

@@ -1,14 +1,18 @@
 <script lang="ts">
-	import { hexToOklab, oklabToOklch } from '$lib/color';
+	import { byLightness, hexToOklab, oklabToOklch } from '$lib/color';
 	import type { ColorFamily } from '$lib/color/family';
 	import type { EditorStore } from '$lib/editor.svelte';
 	import { moveToFamily, type PaletteColor } from '$lib/transform';
+	import { tick, type Snippet } from 'svelte';
 
 	let {
 		store,
 		selected = $bindable(null),
 		order,
 		mosaic = null,
+		revealed = false,
+		moving = $bindable(false),
+		tweaks,
 	}: {
 		store: EditorStore;
 		selected?: string | null;
@@ -16,10 +20,24 @@
 		order: { color: PaletteColor; index: number }[];
 		/** The mosaic element, measured to aim the connector lines. */
 		mosaic?: HTMLElement | null;
+		/** Whether the strip is showing. It waits offstage until the palette
+		    is actually being worked on. */
+		revealed?: boolean;
+		/** True while a dot is in hand. Reported back so the caller can hold
+		    the strip open for the length of the drag. */
+		moving?: boolean;
+		/** Controls for the open family. They belong to the strip, so the
+		    strip places them — stacked directly on top of the rail they act
+		    on, and out of the flow so opening a family moves nothing. */
+		tweaks?: Snippet;
 	} = $props();
 
 	const DOT = 13;
-	/** Height of the lane the connector lines run down. */
+	/**
+	 * A stand-in drop for the connector lines, used only until the lane has
+	 * been measured. How tall the lane actually is belongs to the stylesheet,
+	 * which shortens it on a narrow screen.
+	 */
 	const WIRES = 26;
 
 	// Every family the image holds, not only the ones a swatch landed on —
@@ -32,12 +50,24 @@
 		families.reduce((sum, family) => sum + family.weight, 0) || 1,
 	);
 
+	/**
+	 * The strip reads light to dark, the same direction as the mosaic below,
+	 * so the wires run roughly parallel instead of crossing. Weight is already
+	 * carried by segment width; ordering by it too would say the same thing
+	 * twice. State keeps its own weight-first order — family index there keys
+	 * the default-palette pick and the -2 name suffixes.
+	 */
+	const shown = $derived(
+		[...families].sort((a, b) => byLightness(a.hex, b.hex)),
+	);
+
 	interface Dot {
 		/** Position in the mosaic, so the connector knows which swatch. */
 		slot: number;
 		/** Position in palette state, which is what a move addresses. */
 		index: number;
 		color: PaletteColor;
+		/** Position in the strip — what the segment geometry is indexed by. */
 		family: number;
 	}
 
@@ -46,7 +76,7 @@
 			slot,
 			index: entry.index,
 			color: entry.color,
-			family: families.findIndex((f) => f.name === entry.color.family),
+			family: shown.findIndex((f) => f.name === entry.color.family),
 		})),
 	);
 
@@ -82,7 +112,9 @@
 			: [];
 		if (mosaic && wireEl) {
 			const top = wireEl.getBoundingClientRect().top;
-			wireDrop = Math.max(WIRES, mosaic.getBoundingClientRect().top - top - 1);
+			// Whatever the real distance is — a floor here would push the
+			// lines past the mosaic wherever the lane is shorter than it.
+			wireDrop = Math.max(0, mosaic.getBoundingClientRect().top - top - 1);
 		}
 	}
 
@@ -91,7 +123,9 @@
 		// Depend on `selected` rather than on the wires it produces: the
 		// wires are computed from what measure() writes, and reading them
 		// here would drive the effect in a circle.
-		families.length;
+		// `shown`, not `families`: a tweak that reorders the strip moves the
+		// segments without changing how many there are.
+		shown;
 		order.length;
 		selected;
 		measure();
@@ -130,8 +164,8 @@
 		dragging !== null &&
 			over !== null &&
 			over >= 0 &&
-			families[over] !== undefined &&
-			moveToFamily(store.state, dots[dragging].index, families[over].name) !==
+			shown[over] !== undefined &&
+			moveToFamily(store.state, dots[dragging].index, shown[over].name) !==
 				store.state,
 	);
 
@@ -142,6 +176,9 @@
 		dragging = dot.slot;
 		dragX = dotX(dot);
 		over = dot.family;
+		// Pointer capture retargets the boundary events the caller watches to
+		// decide it's being used, so say so outright instead.
+		moving = true;
 	}
 
 	function drag(event: PointerEvent) {
@@ -153,41 +190,70 @@
 		);
 	}
 
+	/**
+	 * Hand focus to the family a slot just landed in. The dot itself is gone
+	 * from where it was, so leaving focus behind would strand it; the segment
+	 * both says where the color went and names it out loud.
+	 */
+	async function focusFamily(position: number) {
+		await tick();
+		segEls[position]?.focus();
+	}
+
 	function drop() {
 		const slot = dragging;
 		const target = over;
 		dragging = null;
 		over = null;
+		moving = false;
 		if (slot === null || target === null || target < 0) return;
 		const dot = dots[slot];
-		const family = families[target];
+		const family = shown[target];
 		if (!family || family.name === dot.color.family) return;
+		const before = store.state;
 		store.apply((s) => moveToFamily(s, dot.index, family.name));
+		// A family with nothing spare refuses the drop; only follow a move
+		// that actually took.
+		if (store.state !== before) focusFamily(target);
 	}
 
-	/** Keyboard equivalent: walk to the nearest family that will take it. */
+	/**
+	 * Keyboard equivalent: walk to the nearest family that will take it —
+	 * along the strip as drawn, so left and right mean what they look like.
+	 */
 	function step(dot: Dot, direction: -1 | 1) {
 		for (
 			let i = dot.family + direction;
-			i >= 0 && i < families.length;
+			i >= 0 && i < shown.length;
 			i += direction
 		) {
-			const next = moveToFamily(store.state, dot.index, families[i].name);
+			const next = moveToFamily(store.state, dot.index, shown[i].name);
 			if (next !== store.state) {
 				store.apply(() => next);
+				focusFamily(i);
 				return;
 			}
 		}
 	}
 
 	const wires = $derived(
-		selected === null || dragging !== null
+		selected === null
 			? []
 			: dots
 					.filter((dot) => dot.color.family === selected)
 					.map((dot) => ({ x1: dotX(dot), x2: swatchXs[dot.slot] }))
 					.filter((wire) => Number.isFinite(wire.x2)),
 	);
+
+	/**
+	 * The last lines drawn, kept after the family closes. The lane takes a
+	 * moment to shut; without this the lines would blink out on the first
+	 * frame of it and leave an empty gap collapsing on its own.
+	 */
+	let drawn = $state<{ x1: number; x2: number }[]>([]);
+	$effect(() => {
+		if (wires.length > 0) drawn = wires;
+	});
 
 	function share(family: ColorFamily): number {
 		return Math.round((family.weight / total) * 100);
@@ -203,79 +269,95 @@
 	}
 </script>
 
-<section class="families" aria-label="Colors in this image">
-	<!-- One dot per palette color, sitting over the family it came from:
-	     the balance is legible without counting swatches. -->
-	<div class="dots" style:height={`${DOT}px`}>
-		{#each dots as dot (dot.index)}
-			<button
-				class="dot"
-				class:locked={dot.color.locked}
-				class:lifted={dragging === dot.slot}
-				class:lit={selected !== null && dot.color.family === selected}
-				style:left={`${(dragging === dot.slot ? dragX : dotX(dot)) - DOT / 2}px`}
-				style:background={dot.color.hex}
-				style:width={`${DOT}px`}
-				style:height={`${DOT}px`}
-				onpointerdown={(event) => grab(event, dot)}
-				onpointermove={drag}
-				onpointerup={drop}
-				onpointercancel={drop}
-				onkeydown={(event) => {
-					if (dot.color.locked) return;
-					if (event.key === 'ArrowLeft') {
-						event.preventDefault();
-						step(dot, -1);
-					} else if (event.key === 'ArrowRight') {
-						event.preventDefault();
-						step(dot, 1);
-					}
-				}}
-				title={dot.color.locked
-					? `${dot.color.hex} is locked to ${dot.color.family}`
-					: `${dot.color.hex} — drag to move this slot to another family`}
-				aria-label={`${dot.color.hex}, from ${dot.color.family ?? 'no family'}. Arrow keys move it to another family.`}
-			></button>
-		{/each}
+<!-- Dot size is the script's, since it also does the placement maths; handed
+     to the stylesheet so the two can't drift apart. -->
+<section
+	class="families"
+	class:revealed
+	style:--dot={`${DOT}px`}
+	aria-label="Colors in this image"
+>
+	<!-- Rail and dots rise together, so the strip arrives as one object. -->
+	<div class="strip">
+		{#if tweaks}
+			<div class="tweaks">{@render tweaks()}</div>
+		{/if}
+
+		<div class="bar" bind:this={barEl}>
+			{#each shown as family, i (family.name)}
+				<button
+					bind:this={segEls[i]}
+					class="segment"
+					class:selected={selected === family.name}
+					class:darkInk={lightFamily(family)}
+					class:absent={!inPalette.has(family.name)}
+					class:target={dragging !== null && over === i && dropOk}
+					class:refusing={dragging !== null &&
+						over === i &&
+						over !== origin &&
+						!dropOk}
+					style:background={family.hex}
+					style:flex-grow={family.weight}
+					onclick={() =>
+						(selected = selected === family.name ? null : family.name)}
+					aria-pressed={selected === family.name}
+					title={`${family.name} — ${share(family)}% of the image, ${held(family)} of ${family.members.length} in the palette`}
+				>
+					<span class="label">
+						<span class="name">{family.name}</span>
+						<span class="share">{share(family)}%</span>
+					</span>
+				</button>
+			{/each}
+		</div>
+
+		<!-- One dot per palette color, hanging under the family it came from and
+	     pointing at the mosaic below: the balance is legible without counting
+	     swatches, and a wire leaves the dot it belongs to. -->
+		<div class="dots">
+			{#each dots as dot (dot.index)}
+				<button
+					class="dot"
+					class:locked={dot.color.locked}
+					class:lifted={dragging === dot.slot}
+					class:lit={selected !== null && dot.color.family === selected}
+					style:left={`${(dragging === dot.slot ? dragX : dotX(dot)) - DOT / 2}px`}
+					style:background={dot.color.hex}
+					style:width={`${DOT}px`}
+					style:height={`${DOT}px`}
+					onpointerdown={(event) => grab(event, dot)}
+					onpointermove={drag}
+					onpointerup={drop}
+					onpointercancel={drop}
+					onkeydown={(event) => {
+						if (dot.color.locked) return;
+						if (event.key === 'ArrowLeft') {
+							event.preventDefault();
+							step(dot, -1);
+						} else if (event.key === 'ArrowRight') {
+							event.preventDefault();
+							step(dot, 1);
+						}
+					}}
+					title={dot.color.locked
+						? `${dot.color.hex} is locked to ${dot.color.family}`
+						: `${dot.color.hex} — drag to move this slot to another family`}
+					aria-label={`${dot.color.hex}, from ${dot.color.family ?? 'no family'}. Arrow keys move it to another family.`}
+				></button>
+			{/each}
+		</div>
 	</div>
 
-	<div class="bar" bind:this={barEl}>
-		{#each families as family, i (family.name)}
-			<button
-				bind:this={segEls[i]}
-				class="segment"
-				class:selected={selected === family.name}
-				class:darkInk={lightFamily(family)}
-				class:absent={!inPalette.has(family.name)}
-				class:target={dragging !== null && over === i && dropOk}
-				class:refusing={dragging !== null &&
-					over === i &&
-					over !== origin &&
-					!dropOk}
-				style:background={family.hex}
-				style:flex-grow={family.weight}
-				onclick={() =>
-					(selected = selected === family.name ? null : family.name)}
-				aria-pressed={selected === family.name}
-				title={`${family.name} — ${share(family)}% of the image, ${held(family)} of ${family.members.length} in the palette`}
-			>
-				<span class="label">
-					<span class="name">{family.name}</span>
-					<span class="share">{share(family)}%</span>
-				</span>
-			</button>
-		{/each}
-	</div>
-
-	<!-- The lane only opens when a family is selected, so the strip sits
-	     tight against the mosaic the rest of the time. -->
+	<!-- The lines come and go; the lane they run in does not. -->
 	<svg
 		class="wires"
+		class:open={wires.length > 0}
+		class:quiet={dragging !== null}
 		bind:this={wireEl}
-		height={wires.length > 0 ? WIRES : 0}
+		height={WIRES}
 		aria-hidden="true"
 	>
-		{#each wires as wire, i (i)}
+		{#each drawn as wire, i (i)}
 			<path
 				d={`M ${wire.x1} 0 C ${wire.x1} ${wireDrop * 0.7}, ${wire.x2} ${wireDrop * 0.3}, ${wire.x2} ${wireDrop}`}
 			/>
@@ -285,13 +367,101 @@
 
 <style>
 	.families {
+		/* The rail's own height, so the mount below is exact rather than a
+		   guess in viewport units. */
+		--seg: 2.75rem;
+		--rail: calc(var(--seg) + 2 * var(--grout-gap));
+		/* The drop the connector lines have to make. Shortened on a narrow
+		   screen, where the lines have far less ground to cover sideways and
+		   the room is better spent on the palette. */
+		--lane: 26px;
+
+		/* Showing: the rail, the dots beneath it, and the lane the connector
+		   lines run down. The lane is held open whether lines are in it or
+		   not, so opening a family never moves the mosaic. */
+		--open: calc(var(--rail) + var(--space-1) + var(--dot) + var(--lane));
+		/* Hidden: the strip keeps its place and overflows; only the space it
+		   claims goes away. The editor gives that space back below the
+		   palette, so the photo above doesn't shift. */
+		--closed: calc(var(--open) - var(--strip-collapse));
+
 		display: flex;
 		flex-direction: column;
 		gap: var(--space-1);
+		/* Clamped on the image's bottom edge — half the rail over the photo,
+		   half off it. The families stay tied to the picture they came from
+		   without covering it, and the dots hang clear onto the page. */
+		margin-top: calc(var(--rail) / -2);
+		height: var(--closed);
+		transition: height var(--strip-timing);
+	}
+
+	/* Reaching for the palette slides the mosaic down and brings the strip in
+	   to fill the room it made. */
+	.families.revealed {
+		height: var(--open);
+	}
+
+	@media screen and (max-width: 40rem) {
+		.families {
+			--lane: 14px;
+		}
+	}
+
+	/*
+	 * The strip holds its position whether it's showing or not — it is the
+	 * mosaic that moves out of its way. It lifts a little as it fades, so it
+	 * reads as rising onto the photo rather than switching on. `flex: none`
+	 * keeps it at full size while the section around it is collapsed.
+	 */
+	.strip {
+		position: relative;
+		display: flex;
+		flex: none;
+		flex-direction: column;
+		gap: var(--space-1);
+		opacity: 0;
+		translate: 0 10px;
+		pointer-events: none;
+		transition:
+			opacity 0.2s ease,
+			translate 0.26s cubic-bezier(0.2, 0.8, 0.3, 1);
+	}
+
+	.revealed .strip {
+		opacity: 1;
+		translate: 0 0;
+		pointer-events: auto;
+	}
+
+	/* Nothing to hover with on a touch screen: waiting for a reveal that can
+	   never come would put the families out of reach entirely, so the strip
+	   just stays out. */
+	@media (hover: none) {
+		.families {
+			height: var(--open);
+		}
+
+		.strip {
+			opacity: 1;
+			translate: 0 0;
+			pointer-events: auto;
+		}
+	}
+
+	/* Sits on the rail, growing up over the photo. Out of flow, so opening a
+	   family neither moves the rail off the photo's edge nor shifts the
+	   mosaic. */
+	.tweaks {
+		position: absolute;
+		left: 0;
+		right: 0;
+		bottom: calc(100% + var(--space-2));
 	}
 
 	.dots {
 		position: relative;
+		height: var(--dot);
 	}
 
 	.dot {
@@ -334,14 +504,16 @@
 		padding: var(--grout-gap);
 		background: var(--grout);
 		border-radius: var(--radius);
+		/* Lifted off the photo it sits on, the same way the mosaic is. */
+		box-shadow: 0 10px 26px rgba(0, 0, 0, 0.34);
 	}
 
 	.segment {
 		position: relative;
 		flex: 1 1 0;
 		/* Even a two-percent family stays wide enough to hit. */
-		min-width: 2.75rem;
-		height: 2.75rem;
+		min-width: var(--seg);
+		height: var(--seg);
 		padding: 0;
 		border: none;
 		border-radius: var(--radius-sm);
@@ -416,8 +588,24 @@
 
 	.wires {
 		display: block;
+		flex: none;
 		width: 100%;
 		overflow: visible;
+		/* Decorative, and while the section is collapsed they hang over the
+		   mosaic — they must never take a click meant for a swatch. */
+		pointer-events: none;
+		/* Close the flex gap so each line leaves its dot rather than
+		   starting somewhere below it. */
+		margin-top: calc(-1 * var(--space-1));
+		height: var(--lane);
+		opacity: 0;
+		transition: opacity 0.2s ease;
+	}
+
+	/* Held back while a dot is in hand: the lines would be pointing at where
+	   the dot used to be. */
+	.wires.open:not(.quiet) {
+		opacity: 1;
 	}
 
 	.wires path {
@@ -429,8 +617,15 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.dot,
-		.segment {
+		.segment,
+		.strip,
+		.wires,
+		.families {
 			transition: none;
+		}
+
+		.strip {
+			translate: 0 0;
 		}
 	}
 </style>

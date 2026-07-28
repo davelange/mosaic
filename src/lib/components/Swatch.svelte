@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { copyText } from '$lib/clipboard';
-	import { formatHsl, formatOklch, formatRgb, hexToOklab } from '$lib/color';
+	import { hexToOklab } from '$lib/color';
 	import { applyTweak, type PaletteColor, shadeRange } from '$lib/transform';
+	import Lock from '@lucide/svelte/icons/lock';
+	import SwatchBook from '@lucide/svelte/icons/swatch-book';
 
 	let {
 		color,
@@ -62,11 +64,9 @@
 	const darkInk = $derived(hexToOklab(color.hex).L > 0.62);
 
 	let copied = $state(false);
-	let menuOpen = $state(false);
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
 	async function copy(value: string) {
-		menuOpen = false;
 		copied = await copyText(value);
 		clearTimeout(timer);
 
@@ -134,10 +134,6 @@
 		</div>
 	{/if}
 
-	{#if color.locked}
-		<span class="flag" aria-hidden="true">Locked</span>
-	{/if}
-
 	<div class="tools">
 		<button
 			class="tool"
@@ -145,25 +141,21 @@
 			disabled={color.locked || range.min === range.max}
 			aria-expanded={shadeOpen}
 			title="Take this color lighter or darker"
+			aria-label="Take this color lighter or darker"
 		>
-			◆
+			<SwatchBook size={14} aria-hidden="true" />
 		</button>
+		<!-- The tile's own outline says whether it's locked, so the button
+		     stays one icon: the control, not a second read-out. -->
 		<button
 			class="tool"
 			onclick={ontogglelock}
 			aria-pressed={color.locked}
 			title={color.locked ? 'Unlock this color' : 'Lock this color'}
+			aria-label={color.locked ? 'Unlock this color' : 'Lock this color'}
 		>
-			{color.locked ? '🔒' : '🔓'}
+			<Lock size={14} aria-hidden="true" />
 		</button>
-		<details class="menu" bind:open={menuOpen}>
-			<summary class="tool" title="Copy as…">⋯</summary>
-			<div class="options">
-				<button onclick={() => copy(formatRgb(color.hex))}>rgb()</button>
-				<button onclick={() => copy(formatHsl(color.hex))}>hsl()</button>
-				<button onclick={() => copy(formatOklch(color.hex))}>oklch()</button>
-			</div>
-		</details>
 		<button
 			class="tool"
 			onclick={onremove}
@@ -264,8 +256,10 @@
 		border-bottom-right-radius: 0;
 	}
 
+	/* Locked reads as a white outline drawn on the tile itself — the one
+	   signal, so nothing has to be labelled. */
 	.locked .face {
-		box-shadow: inset 0 0 0 2px var(--safelight);
+		box-shadow: inset 0 0 0 2px var(--chalk);
 	}
 
 	.value {
@@ -285,21 +279,6 @@
 	.face.darkInk .value {
 		color: rgba(0, 0, 0, 0.68);
 		text-shadow: none;
-	}
-
-	.flag {
-		position: absolute;
-		top: var(--space-2);
-		left: var(--space-2);
-		font-family: var(--font-mono);
-		font-size: 0.58rem;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-		color: var(--void);
-		background: var(--safelight);
-		padding: 2px 6px;
-		border-radius: 3px;
-		pointer-events: none;
 	}
 
 	.tools {
@@ -367,46 +346,6 @@
 			height: 1.45rem;
 			font-size: 0.68rem;
 		}
-	}
-
-	.menu {
-		position: relative;
-	}
-
-	.menu summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.options {
-		position: absolute;
-		right: 0;
-		z-index: 2;
-		margin-top: 4px;
-		display: flex;
-		flex-direction: column;
-		background: var(--surface);
-		border: 1px solid var(--grout);
-		border-radius: var(--radius-sm);
-		padding: 4px;
-		gap: 2px;
-		box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-	}
-
-	.options button {
-		font-family: var(--font-mono);
-		font-size: 0.76rem;
-		text-align: left;
-		white-space: nowrap;
-		border: none;
-		background: none;
-		color: var(--chalk);
-		padding: var(--space-1) var(--space-2);
-		border-radius: 4px;
-		cursor: pointer;
-	}
-
-	.options button:hover {
-		background: var(--raised-hi);
 	}
 
 	@media (prefers-reduced-motion: reduce) {

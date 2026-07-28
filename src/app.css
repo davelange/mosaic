@@ -15,10 +15,20 @@
   --mist: #9aa0ab; /* secondary text */
   --chalk: #e9eaee; /* primary text */
 
-  /* Safelight — the one warm tone, a darkroom's amber. Used only for the
-	   "locked" affordance and keyboard focus. Never decoration. */
+  /* Safelight — the one warm tone, a darkroom's amber. Marks what the eye is
+	   meant to follow: keyboard focus, the open family and its wires down to
+	   the palette. Never decoration. (Locked swatches carry a white outline
+	   of their own, so they don't spend this.) */
   --safelight: #e6a463;
   --safelight-dim: #a9773f;
+
+  /* The room the family strip claims when it shows. While it's hidden the
+	   editor hands the same amount back below the palette, so the column's
+	   height never changes and the photo stays put — only the palette slides.
+	   Both halves move on one timing, or they wouldn't cancel out mid-slide.
+	   Sized to leave the palette resting 40px under the photo. */
+  --strip-collapse: 52px;
+  --strip-timing: 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
 
   --grout-gap: 3px;
   --radius: 10px;
@@ -49,6 +59,15 @@ body {
   color: var(--chalk);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+}
+
+/* The strip claims less room on a narrow screen, so it has less to give back.
+   Trimming what it gives keeps the palette resting the same 40px under the
+   photo at every width. */
+@media screen and (max-width: 40rem) {
+  :root {
+    --strip-collapse: 32px;
+  }
 }
 
 button {
