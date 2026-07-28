@@ -28,7 +28,7 @@
 	} = $props();
 
 	/** How many steps the flyout offers in each direction. */
-	const REACH = 3;
+	const REACH = 4;
 
 	let shadeOpen = $state(false);
 	let tileEl: HTMLDivElement | undefined = $state();
