@@ -5,6 +5,7 @@ import {
 	groupFamilies,
 	hueArc,
 	nameFamily,
+	representative,
 } from './family';
 import { hexToOklab, oklabToOklch, oklchToHex } from './index';
 
@@ -151,6 +152,27 @@ describe('groupFamilies', () => {
 
 	it('returns nothing for an empty input', () => {
 		expect(groupFamilies([])).toEqual([]);
+	});
+});
+
+describe('representative', () => {
+	it('picks the member nearest the centroid, not the heaviest', () => {
+		// One region split three ways plus a whole, lighter patch that
+		// outweighs each slice on its own.
+		const family = groupFamilies([
+			entry(at(58, 0.75), 0.2),
+			entry(at(58, 0.28), 0.15),
+			entry(at(58, 0.34), 0.15),
+			entry(at(58, 0.4), 0.15),
+		])[0];
+		expect(family.members[0].hex).toBe(at(58, 0.75)); // heaviest
+		expect(representative(family).hex).not.toBe(at(58, 0.75));
+		expect(oklch(representative(family).hex).L).toBeLessThan(0.5);
+	});
+
+	it('returns the only member of a single-color family', () => {
+		const family = groupFamilies([entry(at(145), 1)])[0];
+		expect(representative(family).hex).toBe(at(145));
 	});
 });
 

@@ -1,5 +1,11 @@
 import type { PoolEntry } from '$lib/types';
-import { hexToOklab, type Oklch, oklabToOklch, oklchToHex } from './index';
+import {
+	deltaE,
+	hexToOklab,
+	type Oklch,
+	oklabToOklch,
+	oklchToHex,
+} from './index';
 import { GRAY_CHROMA_THRESHOLD, hueBucket } from './name';
 
 /**
@@ -149,6 +155,30 @@ export function groupFamilies(entries: PoolEntry[]): ColorFamily[] {
 			(a, b) => b.weight - a.weight || a.members[0].index - b.members[0].index,
 		);
 	return dedupeNames(families);
+}
+
+/**
+ * The member that best stands for its family: the one nearest the family's
+ * centroid, not the heaviest.
+ *
+ * Weight alone is unreliable here. Clustering splits a large smooth region —
+ * a bank of tree bark shading from light to dark — across several clusters,
+ * while a small uniform patch stays whole, so the patch can outweigh every
+ * individual slice of the region that dwarfs it. Distance to the centroid
+ * reads the family's mass instead of its fragments.
+ */
+export function representative(family: ColorFamily): FamilyMember {
+	const center = hexToOklab(family.hex);
+	let best = family.members[0];
+	let bestDistance = Number.POSITIVE_INFINITY;
+	for (const member of family.members) {
+		const distance = deltaE(center, hexToOklab(member.hex));
+		if (distance < bestDistance) {
+			best = member;
+			bestDistance = distance;
+		}
+	}
+	return best;
 }
 
 /** Group a bare list of hexes, each counting equally. */
