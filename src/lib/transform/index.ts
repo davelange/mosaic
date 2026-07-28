@@ -4,11 +4,22 @@ import {
 	type ColorFamily,
 	familiesFromHexes,
 	groupFamilies,
+	representative,
 } from '$lib/color/family';
 import type { PoolEntry } from '$lib/types';
 
 export interface PaletteColor {
+	/** The color as shown: {@link base} turned by {@link tweak}. */
 	hex: string;
+	/** The color as it entered the palette, before any family tweak. */
+	base: string;
+	/**
+	 * Offset from {@link base}, absolute rather than accumulated. A control
+	 * can then sit at a fixed position for the family's current offset, and
+	 * winding it back to zero returns the exact original color instead of
+	 * one eroded by a dozen round-trips through the 8-bit hex.
+	 */
+	tweak: FamilyTweak;
 	locked: boolean;
 	/**
 	 * Name of the color family this swatch belongs to, or null when it sits
@@ -53,14 +64,31 @@ export function createPalette(
 	// from the palette itself.
 	const families = pool ? groupFamilies(pool) : familiesFromHexes(hexes);
 	return {
-		colors: hexes.map((hex) => ({
-			hex,
-			locked: false,
-			family: familyNameOf(hex, families),
-		})),
+		colors: hexes.map((hex) => newColor(hex, families)),
 		pool,
 		families,
 		cursor: 0,
+	};
+}
+
+/**
+ * A color entering the palette adopts its family's current offset, so a
+ * swatch rolled into a family that has already been turned arrives in step
+ * with its siblings rather than at its raw extracted hue.
+ */
+function newColor(
+	hex: string,
+	families: ColorFamily[],
+	inherit: (family: string) => FamilyTweak = () => NO_TWEAK,
+): PaletteColor {
+	const family = familyNameOf(hex, families);
+	const tweak = family ? inherit(family) : NO_TWEAK;
+	return {
+		hex: applyTweak(hex, tweak),
+		base: hex,
+		tweak,
+		locked: false,
+		family,
 	};
 }
 
@@ -95,47 +123,68 @@ export function activeFamilies(state: PaletteState): ColorFamily[] {
 }
 
 export interface FamilyTweak {
-	/** Hue rotation in degrees; may be negative. */
-	hue?: number;
+	/** Hue rotation from base, in degrees; may be negative. */
+	hue: number;
 	/** Chroma multiplier — 1 leaves chroma alone, 0 fully desaturates. */
-	chroma?: number;
+	chroma: number;
+}
+
+export const NO_TWEAK: FamilyTweak = { hue: 0, chroma: 1 };
+
+/** Apply an offset to a base color, gamut-mapped and hue-true. */
+export function applyTweak(base: string, tweak: FamilyTweak): string {
+	// Bit-for-bit identity at zero, so a control wound back to the middle
+	// lands on the extracted color and not a near-miss of it.
+	if (tweak.hue === 0 && tweak.chroma === 1) return base;
+	const { L, C, h } = oklabToOklch(hexToOklab(base));
+	return oklchToHex({
+		L,
+		C: Math.max(0, C * tweak.chroma),
+		h: (((h + tweak.hue) % 360) + 360) % 360,
+	});
 }
 
 /**
- * Turn every unlocked color of one family by the same amount.
+ * Turn a whole family, by setting the same offset on every unlocked color
+ * in it.
  *
- * Applying a shared delta rather than snapping each member to a target is
- * what keeps this from flattening the palette: the greens stay a *range* of
- * greens, each color's lightness and its chroma relative to its siblings
- * intact, just shifted. Conversion runs through the gamut-aware
- * {@link oklchToHex}, so a color turned into a corner of the space loses a
- * little chroma instead of skewing hue.
+ * One shared offset rather than a target each member snaps to is what keeps
+ * this from flattening the palette: the greens stay a *range* of greens,
+ * each color's lightness and its chroma relative to its siblings intact,
+ * just shifted. Conversion runs through the gamut-aware {@link oklchToHex},
+ * so a color turned into a corner of the space loses a little chroma
+ * instead of skewing hue.
  *
- * Neutral families have no chroma to turn, so nudging one is a no-op.
+ * The offset is absolute, measured from each color's base, so calling this
+ * repeatedly while a slider moves neither compounds nor erodes. Locked
+ * colors keep the offset they already had — a lock holds a color where it
+ * is, and the rest of the family turns around it. Neutral families have no
+ * chroma to turn, so nudging one changes nothing.
  */
 export function nudgeFamily(
 	state: PaletteState,
 	family: string,
 	tweak: FamilyTweak,
 ): PaletteState {
-	const hue = tweak.hue ?? 0;
-	const chroma = tweak.chroma ?? 1;
-	if (hue === 0 && chroma === 1) return state;
-
 	let changed = false;
 	const colors = state.colors.map((color) => {
 		if (color.family !== family || color.locked) return color;
-		const { L, C, h } = oklabToOklch(hexToOklab(color.hex));
-		const hex = oklchToHex({
-			L,
-			C: Math.max(0, C * chroma),
-			h: (((h + hue) % 360) + 360) % 360,
-		});
-		if (hex === color.hex) return color;
+		if (color.tweak.hue === tweak.hue && color.tweak.chroma === tweak.chroma)
+			return color;
+		const hex = applyTweak(color.base, tweak);
 		changed = true;
-		return { ...color, hex };
+		return { ...color, hex, tweak: { ...tweak } };
 	});
 	return changed ? { ...state, colors } : state;
+}
+
+/**
+ * The offset a family currently sits at — read from its first unlocked
+ * color, since those are what a further nudge would move.
+ */
+export function familyTweak(state: PaletteState, family: string): FamilyTweak {
+	const color = state.colors.find((c) => c.family === family && !c.locked);
+	return color ? color.tweak : NO_TWEAK;
 }
 
 /** Replace every unlocked color with the next pool candidates, cycling. */
@@ -148,7 +197,9 @@ export function reroll(state: PaletteState): PaletteState {
 	let cursor = state.cursor;
 	for (let i = 0; i < colors.length; i++) {
 		if (colors[i].locked) continue;
-		const inUse = new Set(colors.map((color) => color.hex));
+		// Compare bases, not shown colors: a tweaked swatch still occupies
+		// the pool candidate it came from.
+		const inUse = new Set(colors.map((color) => color.base));
 		let chosen = pool[cursor % pool.length].hex;
 		for (let step = 0; step < pool.length; step++) {
 			const candidate = pool[(cursor + step) % pool.length].hex;
@@ -159,11 +210,7 @@ export function reroll(state: PaletteState): PaletteState {
 			}
 		}
 		cursor = (cursor + 1) % pool.length;
-		colors[i] = {
-			hex: chosen,
-			locked: false,
-			family: familyNameOf(chosen, state.families),
-		};
+		colors[i] = newColor(chosen, state.families, (f) => familyTweak(state, f));
 	}
 	if (colors.every((color, i) => color.hex === state.colors[i].hex))
 		return state;
@@ -173,18 +220,41 @@ export function reroll(state: PaletteState): PaletteState {
 /** Append the highest-ranked pool color not already in the palette. */
 export function addColor(state: PaletteState): PaletteState {
 	if (state.colors.length >= MAX_COLORS || !state.pool) return state;
-	const inUse = new Set(state.colors.map((color) => color.hex));
+	const inUse = new Set(state.colors.map((color) => color.base));
 	const next = state.pool.find((entry) => !inUse.has(entry.hex));
 	if (!next) return state;
 	return {
 		...state,
 		colors: [
 			...state.colors,
-			{
-				hex: next.hex,
-				locked: false,
-				family: familyNameOf(next.hex, state.families),
-			},
+			newColor(next.hex, state.families, (f) => familyTweak(state, f)),
+		],
+	};
+}
+
+/**
+ * Append a family's strongest unused candidate. The overview shows families
+ * the palette never picked up, and this is how one gets in.
+ */
+export function addFromFamily(
+	state: PaletteState,
+	family: string,
+): PaletteState {
+	if (state.colors.length >= MAX_COLORS) return state;
+	const group = state.families.find((f) => f.name === family);
+	if (!group) return state;
+	const inUse = new Set(state.colors.map((color) => color.base));
+	const first = representative(group);
+	const candidate = [
+		first,
+		...group.members.filter((member) => member !== first),
+	].find((member) => !inUse.has(member.hex));
+	if (!candidate) return state;
+	return {
+		...state,
+		colors: [
+			...state.colors,
+			newColor(candidate.hex, state.families, (f) => familyTweak(state, f)),
 		],
 	};
 }

@@ -3,10 +3,14 @@ import { hexToOklab, oklabToOklch, oklchToHex } from '$lib/color';
 import {
 	activeFamilies,
 	addColor,
+	addFromFamily,
 	createPalette,
+	familyTweak,
 	MAX_COLORS,
 	MIN_COLORS,
+	NO_TWEAK,
 	nudgeFamily,
+	type PaletteState,
 	removeColor,
 	reroll,
 	toggleLock,
@@ -79,6 +83,8 @@ describe('addColor', () => {
 		expect(next.colors).toHaveLength(4);
 		expect(next.colors[3]).toEqual({
 			hex: '#222222',
+			base: '#222222',
+			tweak: NO_TWEAK,
 			locked: false,
 			family: 'black',
 		});
@@ -163,15 +169,18 @@ describe('families', () => {
 describe('nudgeFamily', () => {
 	const state = createPalette([at(140, 0.45), at(148, 0.6), at(29)], scenePool);
 
+	const turn = (s: PaletteState, hue: number, chroma = 1) =>
+		nudgeFamily(s, 'green', { hue, chroma });
+
 	it('turns every color of the family by the same amount', () => {
-		const next = nudgeFamily(state, 'green', { hue: 20 });
+		const next = turn(state, 20);
 		expect(oklch(next.colors[0].hex).h).toBeCloseTo(160, 0);
 		expect(oklch(next.colors[1].hex).h).toBeCloseTo(168, 0);
 	});
 
 	it('preserves the spread and lightness within the family', () => {
-		const next = nudgeFamily(state, 'green', { hue: 20 });
-		const gap = (s: typeof state) =>
+		const next = turn(state, 20);
+		const gap = (s: PaletteState) =>
 			oklch(s.colors[1].hex).h - oklch(s.colors[0].hex).h;
 		expect(gap(next)).toBeCloseTo(gap(state), 0);
 		expect(oklch(next.colors[0].hex).L).toBeCloseTo(
@@ -181,31 +190,44 @@ describe('nudgeFamily', () => {
 	});
 
 	it('leaves other families alone', () => {
-		const next = nudgeFamily(state, 'green', { hue: 20 });
-		expect(next.colors[2].hex).toBe(state.colors[2].hex);
+		expect(turn(state, 20).colors[2].hex).toBe(state.colors[2].hex);
 	});
 
 	it('skips locked colors', () => {
 		const locked = toggleLock(state, 0);
-		const next = nudgeFamily(locked, 'green', { hue: 20 });
+		const next = turn(locked, 20);
 		expect(next.colors[0].hex).toBe(state.colors[0].hex);
 		expect(next.colors[1].hex).not.toBe(state.colors[1].hex);
+	});
+
+	it('measures from base, so repeating a tweak does not compound', () => {
+		const once = turn(state, 20);
+		expect(turn(once, 20)).toBe(once);
+		expect(oklch(turn(turn(once, 40), 20).colors[0].hex).h).toBeCloseTo(
+			oklch(once.colors[0].hex).h,
+			1,
+		);
+	});
+
+	it('returns the exact original color when wound back to zero', () => {
+		// Not merely close: a slider dragged out and back must land on the
+		// extracted color, not a hex eroded by repeated round-trips.
+		const wandered = turn(turn(turn(state, 55, 1.4), -33, 0.6), 12, 1.1);
+		const back = turn(wandered, 0, 1);
+		expect(back.colors[0].hex).toBe(state.colors[0].hex);
+		expect(back.colors[1].hex).toBe(state.colors[1].hex);
 	});
 
 	it('keeps the family assignment when a color is turned out of its arc', () => {
 		// 60 degrees puts these greens nowhere near the green family's hue;
 		// they must still answer to it, or a slider would lose them mid-drag.
-		const next = nudgeFamily(state, 'green', { hue: 60 });
+		const next = turn(state, 60);
 		expect(next.colors.map((c) => c.family)).toEqual(['green', 'green', 'red']);
-		const back = nudgeFamily(next, 'green', { hue: -60 });
-		expect(oklch(back.colors[0].hex).h).toBeCloseTo(
-			oklch(state.colors[0].hex).h,
-			0,
-		);
+		expect(turn(next, 20).colors[0].hex).toBe(turn(state, 20).colors[0].hex);
 	});
 
 	it('scales chroma without moving hue', () => {
-		const next = nudgeFamily(state, 'green', { chroma: 0.5 });
+		const next = turn(state, 0, 0.5);
 		expect(oklch(next.colors[0].hex).C).toBeCloseTo(
 			oklch(state.colors[0].hex).C / 2,
 			2,
@@ -217,17 +239,69 @@ describe('nudgeFamily', () => {
 	});
 
 	it('wraps hue around the circle', () => {
-		const next = nudgeFamily(state, 'red', { hue: -60 });
+		const next = nudgeFamily(state, 'red', { hue: -60, chroma: 1 });
 		expect(oklch(next.colors[2].hex).h).toBeGreaterThan(300);
 	});
 
-	it('no-ops on an empty tweak, an unknown family, or a neutral one', () => {
-		expect(nudgeFamily(state, 'green', {})).toBe(state);
-		expect(nudgeFamily(state, 'green', { hue: 0, chroma: 1 })).toBe(state);
-		expect(nudgeFamily(state, 'blue', { hue: 20 })).toBe(state);
+	it('reports the offset a family currently sits at', () => {
+		expect(familyTweak(state, 'green')).toEqual(NO_TWEAK);
+		expect(familyTweak(turn(state, 20, 1.2), 'green')).toEqual({
+			hue: 20,
+			chroma: 1.2,
+		});
+		// A locked color is not what a further nudge would move, so it is
+		// not what the control should read.
+		const half = toggleLock(turn(state, 20), 0);
+		expect(familyTweak(turn(half, 45), 'green').hue).toBe(45);
+	});
 
+	it('no-ops on an unchanged tweak or an unknown family', () => {
+		expect(turn(state, 0)).toBe(state);
+		expect(nudgeFamily(state, 'blue', { hue: 20, chroma: 1 })).toBe(state);
+	});
+
+	it('cannot move a neutral family, which has no chroma to turn', () => {
 		const grays = createPalette(['#111111', '#222222', '#333333'], pool);
-		expect(nudgeFamily(grays, 'black', { hue: 40 })).toBe(grays);
+		const next = nudgeFamily(grays, 'black', { hue: 40, chroma: 1 });
+		expect(next.colors.map((c) => c.hex)).toEqual(
+			grays.colors.map((c) => c.hex),
+		);
+	});
+
+	it('brings a rerolled color in at its family offset', () => {
+		const turned = turn(state, 30);
+		const next = reroll(turned);
+		for (const color of next.colors) {
+			if (color.family !== 'green') continue;
+			expect(color.tweak.hue).toBe(30);
+			expect(color.hex).not.toBe(color.base);
+		}
+	});
+});
+
+describe('addFromFamily', () => {
+	it('appends a family candidate the palette had passed over', () => {
+		const state = createPalette([at(140, 0.45), at(29)], scenePool);
+		const next = addFromFamily(state, 'green');
+		expect(next.colors).toHaveLength(3);
+		expect(next.colors[2].family).toBe('green');
+		expect(state.colors.map((c) => c.base)).not.toContain(next.colors[2].base);
+	});
+
+	it('brings it in at the family offset', () => {
+		const state = nudgeFamily(
+			createPalette([at(140, 0.45), at(29)], scenePool),
+			'green',
+			{ hue: 25, chroma: 1 },
+		);
+		expect(addFromFamily(state, 'green').colors[2].tweak.hue).toBe(25);
+	});
+
+	it('no-ops for an unknown family or one with nothing left to give', () => {
+		const state = createPalette([at(140, 0.45), at(29)], scenePool);
+		expect(addFromFamily(state, 'cyan')).toBe(state);
+		const drained = addFromFamily(addFromFamily(state, 'red'), 'red');
+		expect(addFromFamily(drained, 'red')).toBe(drained);
 	});
 });
 
@@ -247,10 +321,17 @@ describe('toggleLock', () => {
 		reroll(state);
 		addColor(state);
 		removeColor(state, 0);
+		const untouched = (hex: string, family: string) => ({
+			hex,
+			base: hex,
+			tweak: NO_TWEAK,
+			locked: false,
+			family,
+		});
 		expect(state.colors).toEqual([
-			{ hex: '#111111', locked: false, family: 'black' },
-			{ hex: '#222222', locked: false, family: 'black' },
-			{ hex: '#333333', locked: false, family: 'gray' },
+			untouched('#111111', 'black'),
+			untouched('#222222', 'black'),
+			untouched('#333333', 'gray'),
 		]);
 	});
 });

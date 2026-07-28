@@ -25,6 +25,7 @@
 	import { newId } from '$lib/id';
 	import { flip } from 'svelte/animate';
 	import { slide } from 'svelte/transition';
+	import Families from './Families.svelte';
 	import Ramp from './Ramp.svelte';
 	import Swatch from './Swatch.svelte';
 
@@ -61,6 +62,16 @@
 
 	// UI-only: showing scales never touches palette state or history.
 	let showScales = $state(false);
+	// Which family the overview strip has open, so the mosaic can settle
+	// back and let that family's swatches carry the eye. A family with no
+	// swatch of its own focuses nothing — dimming the whole mosaic to
+	// highlight an empty set just reads as a fault.
+	let selectedFamily = $state<string | null>(null);
+	const focused = $derived(
+		store.state.colors.some((color) => color.family === selectedFamily)
+			? selectedFamily
+			: null,
+	);
 
 	let copyAllOpen = $state(false);
 	let copyAllEl: HTMLDetailsElement | undefined = $state();
@@ -135,9 +146,17 @@
 	{/if}
 
 	<div class="action-bar">
-		<ul class="mosaic">
+		{#if store.state.families.length > 0}
+			<Families {store} bind:selected={selectedFamily} />
+		{/if}
+
+		<ul class="mosaic" class:focusing={focused !== null}>
 			{#each sorted as { color, index }, i (index)}
-				<li class="cell" animate:flip={{ duration: flipDuration }}>
+				<li
+					class="cell"
+					class:muted={focused !== null && color.family !== focused}
+					animate:flip={{ duration: flipDuration }}
+				>
 					<Swatch
 						{color}
 						index={i}
@@ -334,6 +353,19 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--grout-gap);
+		transition: opacity 0.16s ease;
+	}
+
+	/* With a family open, everything outside it steps back — the tweak is
+	   about to move only the swatches still lit. */
+	.focusing .cell.muted {
+		opacity: 0.32;
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.cell {
+			transition: none;
+		}
 	}
 
 	/* The mosaic's foot: a slim tab on the seam it opens, captioned in
