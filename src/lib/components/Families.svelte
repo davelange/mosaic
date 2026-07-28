@@ -32,7 +32,20 @@
 		tweaks?: Snippet;
 	} = $props();
 
-	const DOT = 13;
+	/**
+	 * Whether the pointer is a finger. Not a screen-size question: a dot is
+	 * dragged, and a fingertip covers far more of one than a cursor does.
+	 */
+	let coarse = $state(false);
+	$effect(() => {
+		const query = matchMedia('(hover: none)');
+		const sync = () => (coarse = query.matches);
+		sync();
+		query.addEventListener('change', sync);
+		return () => query.removeEventListener('change', sync);
+	});
+
+	const DOT = $derived(coarse ? 18 : 13);
 	/**
 	 * A stand-in drop for the connector lines, used only until the lane has
 	 * been measured. How tall the lane actually is belongs to the stylesheet,
@@ -80,6 +93,7 @@
 		})),
 	);
 
+	let sectionEl: HTMLElement | undefined = $state();
 	let barEl: HTMLDivElement | undefined = $state();
 	let wireEl: SVGSVGElement | undefined = $state();
 	let segEls: HTMLElement[] = $state([]);
@@ -267,13 +281,30 @@
 	function lightFamily(family: ColorFamily): boolean {
 		return oklabToOklch(hexToOklab(family.hex)).L > 0.62;
 	}
+
+	/**
+	 * Closing an open family by hitting its segment a second time is a fair
+	 * ask of a mouse, but not of a thumb: on a touch screen the strip is
+	 * always out and the panel covers much of the photo, so the way out
+	 * wants to be larger than the chip that opened it. Anywhere off the
+	 * strip will do. Pointers that can hover keep the toggle, where a stray
+	 * click on a swatch shouldn't throw the family away.
+	 */
+	function dismiss(event: PointerEvent) {
+		if (selected === null || !coarse) return;
+		if (sectionEl?.contains(event.target as Node)) return;
+		selected = null;
+	}
 </script>
 
 <!-- Dot size is the script's, since it also does the placement maths; handed
      to the stylesheet so the two can't drift apart. -->
+<svelte:window onpointerdown={dismiss} />
+
 <section
 	class="families"
 	class:revealed
+	bind:this={sectionEl}
 	style:--dot={`${DOT}px`}
 	aria-label="Colors in this image"
 >
@@ -404,7 +435,7 @@
 
 	@media screen and (max-width: 40rem) {
 		.families {
-			--lane: 14px;
+			--lane: 6px;
 		}
 	}
 
@@ -516,18 +547,25 @@
 		height: var(--seg);
 		padding: 0;
 		border: none;
-		border-radius: var(--radius-sm);
 		cursor: pointer;
 		overflow: hidden;
 		transition: box-shadow 0.14s ease;
 	}
 
+	/* Only the ends of the rail are rounded — the segments between are butted
+	   up against each other, the same as the swatches below. */
 	.segment:first-child {
 		border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 	}
 
 	.segment:last-child {
 		border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+	}
+
+	/* A lone family is both ends at once, and the rule above would square off
+	   the left side it just rounded. */
+	.segment:first-child:last-child {
+		border-radius: var(--radius-sm);
 	}
 
 	/* A family with no swatch in the palette is still part of the image;

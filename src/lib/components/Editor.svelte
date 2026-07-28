@@ -1,14 +1,5 @@
 <script lang="ts">
-	import { copyText } from '$lib/clipboard';
 	import { byLightness } from '$lib/color';
-	import {
-		toCssVariables,
-		toCssVariablesWithScales,
-		toJsonArray,
-		toTailwindConfig,
-		toTailwindTheme,
-	} from '$lib/color/export';
-	import ChevronDown from '@lucide/svelte/icons/chevron-down';
 	import Zap from '@lucide/svelte/icons/zap';
 	import Undo from '@lucide/svelte/icons/undo';
 	import Redo from '@lucide/svelte/icons/redo';
@@ -25,10 +16,8 @@
 	import { savePalette } from '$lib/storage';
 	import { newId } from '$lib/id';
 	import { flip } from 'svelte/animate';
-	import { slide } from 'svelte/transition';
 	import Families from './Families.svelte';
 	import FamilyTweaks from './FamilyTweaks.svelte';
-	import Ramp from './Ramp.svelte';
 	import Swatch from './Swatch.svelte';
 
 	// Slide tiles to their new spots when a re-roll reshuffles the light-to-dark
@@ -63,8 +52,6 @@
 			.sort((a, b) => byLightness(a.color.hex, b.color.hex)),
 	);
 
-	// UI-only: showing scales never touches palette state or history.
-	let showScales = $state(false);
 	// Which family the overview strip has open, so the mosaic can settle
 	// back and let that family's swatches carry the eye. A family with no
 	// swatch of its own focuses nothing — dimming the whole mosaic to
@@ -84,23 +71,29 @@
 	let hovering = $state(false);
 	let focusing = $state(false);
 	let moving = $state(false);
+
+	let coarse = $state(false);
+	$effect(() => {
+		const query = matchMedia('(hover: none)');
+		const sync = () => (coarse = query.matches);
+		sync();
+		query.addEventListener('change', sync);
+		return () => query.removeEventListener('change', sync);
+	});
+
+	/**
+	 * On a touch screen neither hover nor focus says anything about intent: a
+	 * scroll that starts on the palette fires the same enter as reaching for
+	 * it, and focus is left sitting whereever the last tap landed. So only the
+	 * deliberate acts count there — a family open, a dot in hand. With a
+	 * cursor, arriving is itself the statement, and focus is how a keyboard
+	 * says the same thing.
+	 */
 	const engaged = $derived(
-		hovering || focusing || moving || selectedFamily !== null,
+		coarse
+			? moving || selectedFamily !== null
+			: hovering || focusing || moving || selectedFamily !== null,
 	);
-
-	let copyAllOpen = $state(false);
-	let copyAllEl: HTMLDetailsElement | undefined = $state();
-	let copiedAll = $state(false);
-	let copiedTimer: ReturnType<typeof setTimeout> | undefined;
-
-	async function copyAll(value: string) {
-		copyAllOpen = false;
-		copiedAll = await copyText(value);
-		clearTimeout(copiedTimer);
-		copiedTimer = setTimeout(() => {
-			copiedAll = false;
-		}, 1200);
-	}
 
 	let saved = $state(false);
 	let saveFailed = $state(false);
@@ -134,13 +127,6 @@
 	}
 
 	function onKeydown(event: KeyboardEvent) {
-		// Native <details> has no Escape behavior; close the copy-all menu
-		// and hand focus back to its summary so keyboard users aren't lost.
-		if (event.key === 'Escape' && copyAllOpen) {
-			copyAllOpen = false;
-			copyAllEl?.querySelector('summary')?.focus();
-			return;
-		}
 		if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'z')
 			return;
 		event.preventDefault();
@@ -213,38 +199,14 @@
 						index={i}
 						first={i === 0}
 						last={i === sorted.length - 1}
-						flatBottom={showScales}
 						canRemove={count > MIN_COLORS}
 						ontogglelock={() => store.apply((s) => toggleLock(s, index))}
 						onremove={() => store.apply((s) => removeColor(s, index))}
 						onshade={(shade) => store.apply((s) => setShade(s, index, shade))}
 					/>
-					{#if showScales}
-						<div transition:slide={{ duration: flipDuration }}>
-							<Ramp
-								hex={color.hex}
-								first={i === 0}
-								last={i === sorted.length - 1}
-							/>
-						</div>
-					{/if}
 				</li>
 			{/each}
 		</ul>
-
-		<button
-			class="seam"
-			onclick={() => (showScales = !showScales)}
-			aria-expanded={showScales}
-			title={showScales
-				? 'Hide the tint and shade scales'
-				: 'Show a tint and shade scale for each color'}
-		>
-			<span class="chev" class:open={showScales} aria-hidden="true">
-				<ChevronDown size={13} />
-			</span>
-			Scales
-		</button>
 
 		<div class="controls">
 			<button
@@ -301,51 +263,14 @@
 				</button>
 			</span>
 
-			<span class="output">
-				<details
-					class="copy-all"
-					bind:this={copyAllEl}
-					bind:open={copyAllOpen}
-					onfocusout={(event) => {
-						if (
-							!event.currentTarget.contains(event.relatedTarget as Node | null)
-						)
-							copyAllOpen = false;
-					}}
-				>
-					<summary class="control" title="Copy the whole palette">
-						{copiedAll ? 'Copied' : 'Copy all'}
-					</summary>
-					<div class="options" role="group" aria-label="Copy the palette as">
-						<button onclick={() => copyAll(toCssVariables(store.hexes))}>
-							CSS variables
-						</button>
-						<button
-							onclick={() => copyAll(toCssVariablesWithScales(store.hexes))}
-						>
-							CSS variables + scales
-						</button>
-						<button onclick={() => copyAll(toJsonArray(store.hexes))}>
-							JSON
-						</button>
-						<button onclick={() => copyAll(toTailwindTheme(store.hexes))}>
-							Tailwind v4
-						</button>
-						<button onclick={() => copyAll(toTailwindConfig(store.hexes))}>
-							Tailwind v3 config
-						</button>
-					</div>
-				</details>
-
-				<button
-					class="control"
-					class:failed={saveFailed}
-					onclick={save}
-					title="Save this palette in your browser"
-				>
-					{saveFailed ? "Couldn't save" : saved ? 'Saved' : 'Save'}
-				</button>
-			</span>
+			<button
+				class="control save"
+				class:failed={saveFailed}
+				onclick={save}
+				title="Save this palette in your browser"
+			>
+				{saveFailed ? "Couldn't save" : saved ? 'Saved' : 'Save'}
+			</button>
 		</div>
 	</div>
 </div>
@@ -457,7 +382,7 @@
 		box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
 
 		@media screen and (max-width: 40rem) {
-			margin-top: var(--space-2);
+			margin-top: var(--space-1);
 		}
 	}
 
@@ -478,49 +403,6 @@
 
 	@media (prefers-reduced-motion: reduce) {
 		.cell {
-			transition: none;
-		}
-	}
-
-	/* The mosaic's foot: a slim tab on the seam it opens, captioned in
-	   the lab's monospace voice. */
-	.seam {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 6px;
-		margin-top: calc(var(--grout-gap) - var(--space-2));
-		padding: 3px 0 4px;
-		border: 1px solid var(--grout);
-		background: var(--surface);
-		color: var(--fog);
-		border-radius: 0 0 var(--radius) var(--radius);
-		font-family: var(--font-mono);
-		font-size: 0.62rem;
-		letter-spacing: 0.18em;
-		text-transform: uppercase;
-		cursor: pointer;
-		transition:
-			color 0.14s ease,
-			background 0.14s ease;
-	}
-
-	.seam:hover {
-		color: var(--mist);
-		background: var(--raised);
-	}
-
-	.chev {
-		display: inline-flex;
-		transition: transform 0.2s ease;
-	}
-
-	.chev.open {
-		transform: rotate(180deg);
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.chev {
 			transition: none;
 		}
 	}
@@ -614,58 +496,9 @@
 		padding: 3px;
 	}
 
-	.output {
-		display: flex;
-		align-items: stretch;
-		gap: var(--space-2);
+	/* Holds the right-hand end of the row, where the copy menu used to sit
+	   beside it. */
+	.save {
 		margin-left: auto;
-	}
-
-	.copy-all {
-		position: relative;
-		display: flex;
-	}
-
-	.copy-all summary {
-		flex: 1;
-		list-style: none;
-		white-space: nowrap;
-	}
-
-	.copy-all summary::-webkit-details-marker {
-		display: none;
-	}
-
-	.options {
-		position: absolute;
-		left: 0;
-		top: 100%;
-		z-index: 2;
-		margin-top: 4px;
-		display: flex;
-		flex-direction: column;
-		background: var(--surface);
-		border: 1px solid var(--grout);
-		border-radius: var(--radius-sm);
-		padding: 4px;
-		gap: 2px;
-		box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
-	}
-
-	.options button {
-		font-family: var(--font-mono);
-		font-size: 0.76rem;
-		text-align: left;
-		white-space: nowrap;
-		border: none;
-		background: none;
-		color: var(--chalk);
-		padding: var(--space-1) var(--space-2);
-		border-radius: 4px;
-		cursor: pointer;
-	}
-
-	.options button:hover {
-		background: var(--raised-hi);
 	}
 </style>

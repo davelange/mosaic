@@ -52,11 +52,56 @@
 		return out;
 	}
 
+	/** The whole ladder in one column, lightest at the top. */
+	const scale = $derived([...lighter, color.shade, ...darker]);
+
 	function pick(shade: number) {
 		// Closing on selection keeps the choice from becoming a moving
 		// target: a new lightness re-sorts the mosaic and the tile slides.
 		shadeOpen = false;
+		sheetOpen = false;
 		onshade(shade);
+	}
+
+	/**
+	 * Whether the pointer is a finger. Touch has no hover to bring the tools
+	 * out, and a tile is barely wider than the flyout's steps, which then run
+	 * off the top or bottom of a phone. So a tap opens the lot in the middle
+	 * of the screen instead.
+	 */
+	let coarse = $state(false);
+	$effect(() => {
+		const query = matchMedia('(hover: none)');
+		const sync = () => (coarse = query.matches);
+		sync();
+		query.addEventListener('change', sync);
+		return () => query.removeEventListener('change', sync);
+	});
+
+	let sheetEl: HTMLDialogElement | undefined = $state();
+	let sheetOpen = $state(false);
+	let sheetView = $state<'options' | 'scale'>('options');
+
+	// showModal() puts it in the top layer, clear of the mosaic's stacking
+	// and overflow — the reason the flyout had nowhere to go.
+	$effect(() => {
+		if (!sheetEl) return;
+		if (sheetOpen && !sheetEl.open) sheetEl.showModal();
+		else if (!sheetOpen && sheetEl.open) sheetEl.close();
+	});
+
+	function tapFace() {
+		if (!coarse) {
+			copy(color.hex);
+			return;
+		}
+		sheetView = 'options';
+		sheetOpen = true;
+	}
+
+	function act(run: () => void) {
+		run();
+		sheetOpen = false;
 	}
 
 	// Choose label ink from the tile's perceptual lightness, so the value
@@ -113,8 +158,8 @@
 		class:roundEnd={last}
 		class:flatBottom
 		style:background={color.hex}
-		onclick={() => copy(color.hex)}
-		aria-label={`Copy ${color.hex}`}
+		onclick={tapFace}
+		aria-label={coarse ? `Edit ${color.hex}` : `Copy ${color.hex}`}
 	>
 		<span class="value">{copied ? 'Copied' : color.hex}</span>
 	</button>
@@ -165,6 +210,74 @@
 			✕
 		</button>
 	</div>
+
+	{#if coarse}
+		<dialog
+			class="sheet"
+			bind:this={sheetEl}
+			onclose={() => (sheetOpen = false)}
+			onclick={(event) => {
+				// Only a hit on the backdrop reports the dialog as the target;
+				// anything in the body reports itself.
+				if (event.target === sheetEl) sheetOpen = false;
+			}}
+		>
+			<div class="body">
+				<p class="head">
+					{#if sheetView === 'scale'}
+						<button class="back" onclick={() => (sheetView = 'options')}>
+							‹ Back
+						</button>
+					{:else}
+						<span class="chip" style:background={color.hex}></span>
+						<span class="hex">{color.hex}</span>
+					{/if}
+					<button class="close" onclick={() => (sheetOpen = false)}>
+						Done
+					</button>
+				</p>
+
+				{#if sheetView === 'options'}
+					<div class="actions">
+						<button onclick={() => copy(color.hex)}>
+							{copied ? 'Copied' : 'Copy hex'}
+						</button>
+						<button
+							onclick={() => (sheetView = 'scale')}
+							disabled={color.locked || range.min === range.max}
+						>
+							Lighter or darker
+						</button>
+						<button onclick={() => act(ontogglelock)}>
+							{color.locked ? 'Unlock' : 'Lock'}
+						</button>
+						<button onclick={() => act(onremove)} disabled={!canRemove}>
+							Remove
+						</button>
+					</div>
+				{:else}
+					<div class="ladder">
+						{#each scale as shade (shade)}
+							{@const hex = applyTweak(color.base, color.tweak, shade)}
+							<button
+								class="rung"
+								class:current={shade === color.shade}
+								class:darkInk={hexToOklab(hex).L > 0.62}
+								style:background={hex}
+								onclick={() => pick(shade)}
+								aria-current={shade === color.shade}
+								aria-label={shade === color.shade
+									? `${hex}, the current lightness`
+									: `Set this color to ${hex}`}
+							>
+								<span class="rungHex">{hex}</span>
+							</button>
+						{/each}
+					</div>
+				{/if}
+			</div>
+		</dialog>
+	{/if}
 </div>
 
 <style>
@@ -346,6 +459,139 @@
 			height: 1.45rem;
 			font-size: 0.68rem;
 		}
+	}
+
+	/* Nothing hovers on a touch screen, so these would never come out. The
+	   sheet carries the same four actions instead. */
+	@media (hover: none) {
+		.tools {
+			display: none;
+		}
+	}
+
+	.sheet {
+		margin: auto;
+		width: calc(100% - 2.5rem);
+		max-width: 21rem;
+		max-height: calc(100dvh - 3rem);
+		padding: 0;
+		border: 1px solid var(--grout);
+		border-radius: var(--radius);
+		background: var(--surface);
+		color: var(--chalk);
+		box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+		overflow: auto;
+	}
+
+	.sheet::backdrop {
+		background: rgba(8, 9, 11, 0.72);
+		backdrop-filter: blur(2px);
+	}
+
+	.body {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-2);
+		padding: var(--space-3);
+	}
+
+	.head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-2);
+		margin: 0;
+	}
+
+	.chip {
+		width: 1.4rem;
+		height: 1.4rem;
+		border-radius: var(--radius-sm);
+		border: 1px solid var(--grout);
+	}
+
+	.hex {
+		font-family: var(--font-mono);
+		font-size: 0.88rem;
+	}
+
+	.back,
+	.close {
+		font-family: var(--font-mono);
+		font-size: 0.62rem;
+		letter-spacing: 0.14em;
+		text-transform: uppercase;
+		padding: var(--space-1) var(--space-2);
+		border: 1px solid var(--grout);
+		border-radius: var(--radius-sm);
+		background: var(--raised);
+		color: var(--mist);
+		cursor: pointer;
+	}
+
+	.close {
+		margin-left: auto;
+	}
+
+	.actions {
+		display: flex;
+		flex-direction: column;
+		gap: var(--space-1);
+	}
+
+	.actions button {
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
+		text-align: left;
+		padding: var(--space-2) var(--space-3);
+		border: 1px solid var(--grout);
+		border-radius: var(--radius-sm);
+		background: var(--raised);
+		color: var(--chalk);
+		cursor: pointer;
+	}
+
+	.actions button:disabled {
+		opacity: 0.4;
+		cursor: default;
+	}
+
+	/* The same grout-and-tile grammar as the mosaic, turned on its side:
+	   lightest rung at the top, darkest at the bottom. */
+	.ladder {
+		display: flex;
+		flex-direction: column;
+		gap: var(--grout-gap);
+		padding: var(--grout-gap);
+		background: var(--grout);
+		border-radius: var(--radius-sm);
+	}
+
+	.rung {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		height: 2.4rem;
+		padding: 0 var(--space-2);
+		border: none;
+		border-radius: 3px;
+		cursor: pointer;
+	}
+
+	.rung.current {
+		outline: 2px solid var(--chalk);
+		outline-offset: -2px;
+	}
+
+	.rungHex {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		color: rgba(255, 255, 255, 0.92);
+		text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+	}
+
+	.rung.darkInk .rungHex {
+		color: rgba(0, 0, 0, 0.68);
+		text-shadow: none;
 	}
 
 	@media (prefers-reduced-motion: reduce) {
