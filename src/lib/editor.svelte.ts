@@ -16,7 +16,12 @@ import type { PaletteState, Transformation } from '$lib/transform';
  */
 export class EditorStore {
 	#history: History<PaletteState> = $state(
-		initHistory<PaletteState>({ colors: [], pool: null, cursor: 0 }),
+		initHistory<PaletteState>({
+			colors: [],
+			pool: null,
+			families: [],
+			cursor: 0,
+		}),
 	);
 
 	constructor(initial: PaletteState) {

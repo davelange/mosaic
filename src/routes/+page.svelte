@@ -11,6 +11,7 @@
 		createPalette,
 		DEFAULT_COLORS,
 		type PaletteState,
+		restorePalette,
 	} from '$lib/transform';
 	import { replaceState } from '$app/navigation';
 	import { onDestroy, onMount } from 'svelte';
@@ -61,14 +62,11 @@
 			error = 'That saved palette was not found in this browser.';
 			return;
 		}
-		const state: PaletteState = {
-			colors: savedPalette.colors.map((hex, i) => ({
-				hex,
-				locked: savedPalette.locked[i] ?? false,
-			})),
-			pool: savedPalette.pool,
-			cursor: 0,
-		};
+		const state = restorePalette(
+			savedPalette.colors,
+			savedPalette.locked,
+			savedPalette.pool,
+		);
 		session = {
 			store: new EditorStore(state),
 			previewUrl: null,
