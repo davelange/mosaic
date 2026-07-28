@@ -9,7 +9,7 @@
 		toTailwindTheme,
 	} from '$lib/color/export';
 	import ChevronDown from '@lucide/svelte/icons/chevron-down';
-	import Dices from '@lucide/svelte/icons/dices';
+	import Zap from '@lucide/svelte/icons/zap';
 	import Undo from '@lucide/svelte/icons/undo';
 	import Redo from '@lucide/svelte/icons/redo';
 	import type { EditorStore } from '$lib/editor.svelte';
@@ -185,7 +185,7 @@
 					: 'Re-roll needs the source image'}
 				aria-label="Re-roll unlocked colors"
 			>
-				<Dices size={16} aria-hidden="true" />
+				<Zap size={16} aria-hidden="true" />
 			</button>
 
 			<span class="stepper" title="How many colors to pull">
@@ -386,6 +386,16 @@
 		/* The full set of controls is ~500px wide; let rows form on
 		   narrow screens instead of overflowing the action bar. */
 		flex-wrap: wrap;
+	}
+
+	/* One height for every chip in the row — icon buttons pad out
+	   taller than text ones otherwise. */
+	.controls .control,
+	.controls .stepper,
+	.controls .history {
+		height: 2.125rem;
+		padding-top: 0;
+		padding-bottom: 0;
 	}
 
 	.failed {
