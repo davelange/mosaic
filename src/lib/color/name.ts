@@ -1,7 +1,7 @@
 import { hexToOklab, oklabToOklch } from './index';
 
 /** OKLCH chroma below which a color reads as neutral gray. */
-const GRAY_CHROMA_THRESHOLD = 0.03;
+export const GRAY_CHROMA_THRESHOLD = 0.03;
 
 /**
  * Hue bucket boundaries as [hueStartDegrees, name] pairs, sorted by start.
@@ -11,7 +11,7 @@ const GRAY_CHROMA_THRESHOLD = 0.03;
  * #ffff00 (h≈110) → yellow, #00ff00 (h≈143) → green, #00ffff (h≈195) →
  * cyan, #0000ff (h≈264) → blue, #ff00ff (h≈328) → purple.
  */
-const HUE_BUCKETS: readonly [number, string][] = [
+export const HUE_BUCKETS: readonly [number, string][] = [
 	[10, 'red'],
 	[40, 'orange'],
 	[62, 'amber'],
@@ -26,6 +26,15 @@ const HUE_BUCKETS: readonly [number, string][] = [
 	[330, 'pink'],
 ];
 
+/** The {@link HUE_BUCKETS} name containing an OKLCH hue in degrees. */
+export function hueBucket(h: number): string {
+	for (let i = HUE_BUCKETS.length - 1; i >= 0; i--) {
+		if (h >= HUE_BUCKETS[i][0]) return HUE_BUCKETS[i][1];
+	}
+	// Below the first boundary: wrap around into the last bucket.
+	return HUE_BUCKETS[HUE_BUCKETS.length - 1][1];
+}
+
 /**
  * Name a hex color after its OKLCH hue bucket, or "gray" when chroma is
  * too low for the hue to be meaningful. Cosmetic only — used for slugs in
@@ -34,11 +43,7 @@ const HUE_BUCKETS: readonly [number, string][] = [
 export function nameColor(hex: string): string {
 	const { C, h } = oklabToOklch(hexToOklab(hex));
 	if (C < GRAY_CHROMA_THRESHOLD) return 'gray';
-	for (let i = HUE_BUCKETS.length - 1; i >= 0; i--) {
-		if (h >= HUE_BUCKETS[i][0]) return HUE_BUCKETS[i][1];
-	}
-	// Below the first boundary: wrap around into the last bucket.
-	return HUE_BUCKETS[HUE_BUCKETS.length - 1][1];
+	return hueBucket(h);
 }
 
 /**
