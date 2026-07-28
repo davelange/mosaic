@@ -14,6 +14,9 @@ import {
 	type PaletteState,
 	removeColor,
 	reroll,
+	SHADE_STEP,
+	setShade,
+	shadeRange,
 	toggleLock,
 } from './index';
 
@@ -86,6 +89,7 @@ describe('addColor', () => {
 			hex: '#222222',
 			base: '#222222',
 			tweak: NO_TWEAK,
+			shade: 0,
 			locked: false,
 			family: 'black',
 		});
@@ -306,6 +310,65 @@ describe('addFromFamily', () => {
 	});
 });
 
+describe('setShade', () => {
+	const state = createPalette([at(140, 0.45), at(148, 0.6), at(29)], scenePool);
+
+	it('takes one swatch lighter or darker in even steps', () => {
+		const lighter = setShade(state, 0, 2);
+		expect(oklch(lighter.colors[0].hex).L).toBeCloseTo(
+			0.45 + 2 * SHADE_STEP,
+			2,
+		);
+		const darker = setShade(state, 0, -2);
+		expect(oklch(darker.colors[0].hex).L).toBeCloseTo(0.45 - 2 * SHADE_STEP, 2);
+	});
+
+	it('holds hue and chroma while lightness moves', () => {
+		const next = setShade(state, 0, 2);
+		expect(oklch(next.colors[0].hex).h).toBeCloseTo(oklch(at(140, 0.45)).h, 0);
+		expect(oklch(next.colors[0].hex).C).toBeCloseTo(oklch(at(140, 0.45)).C, 2);
+	});
+
+	it('leaves the rest of the palette alone', () => {
+		const next = setShade(state, 0, 2);
+		expect(next.colors[1].hex).toBe(state.colors[1].hex);
+		expect(next.colors[2].hex).toBe(state.colors[2].hex);
+	});
+
+	it('is absolute, and zero returns the exact base color', () => {
+		const wandered = setShade(setShade(setShade(state, 0, 3), 0, -2), 0, 1);
+		expect(setShade(wandered, 0, 0).colors[0].hex).toBe(state.colors[0].hex);
+	});
+
+	it('survives a family tweak, and the tweak survives it', () => {
+		// A green taken deliberately dark must stay dark when the greens turn.
+		const shaded = setShade(state, 0, -2);
+		const turned = nudgeFamily(shaded, 'green', { hue: 20, chroma: 1 });
+		expect(turned.colors[0].shade).toBe(-2);
+		expect(oklch(turned.colors[0].hex).L).toBeCloseTo(0.45 - 2 * SHADE_STEP, 2);
+		expect(oklch(turned.colors[0].hex).h).toBeCloseTo(160, 0);
+		// And its sibling, unshaded, turns by the same amount.
+		expect(oklch(turned.colors[1].hex).h).toBeCloseTo(168, 0);
+	});
+
+	it('clamps to the range the base leaves, short of the rails', () => {
+		const pale = createPalette([at(140, 0.94), at(29)], scenePool);
+		const { min, max } = shadeRange(at(140, 0.94));
+		expect(max).toBe(0); // already too light to go lighter
+		expect(min).toBeLessThan(-9);
+		expect(setShade(pale, 0, 3)).toBe(pale);
+		expect(oklch(setShade(pale, 0, -99).colors[0].hex).L).toBeGreaterThan(0.1);
+	});
+
+	it('refuses a locked swatch, an unknown index, or no change', () => {
+		expect(setShade(toggleLock(state, 0), 0, 2).colors[0].hex).toBe(
+			state.colors[0].hex,
+		);
+		expect(setShade(state, 99, 2)).toBe(state);
+		expect(setShade(state, 0, 0)).toBe(state);
+	});
+});
+
 describe('moveToFamily', () => {
 	// Three greens and two reds in the pool; the palette opens two-and-one,
 	// so each family still has something spare to hand over.
@@ -380,6 +443,7 @@ describe('toggleLock', () => {
 			hex,
 			base: hex,
 			tweak: NO_TWEAK,
+			shade: 0,
 			locked: false,
 			family,
 		});

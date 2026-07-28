@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { copyText } from '$lib/clipboard';
 	import { formatHsl, formatOklch, formatRgb, hexToOklab } from '$lib/color';
-	import type { PaletteColor } from '$lib/transform';
+	import { applyTweak, type PaletteColor, shadeRange } from '$lib/transform';
 
 	let {
 		color,
@@ -12,6 +12,7 @@
 		flatBottom = false,
 		ontogglelock,
 		onremove,
+		onshade,
 	}: {
 		color: PaletteColor;
 		canRemove: boolean;
@@ -23,7 +24,38 @@
 		ontogglelock: () => void;
 
 		onremove: () => void;
+		onshade: (shade: number) => void;
 	} = $props();
+
+	/** How many steps the flyout offers in each direction. */
+	const REACH = 3;
+
+	let shadeOpen = $state(false);
+	let tileEl: HTMLDivElement | undefined = $state();
+
+	const range = $derived(shadeRange(color.base));
+
+	/** Steps lighter than the current one, lightest first. */
+	const lighter = $derived(
+		steps(color.shade + 1, Math.min(range.max, color.shade + REACH)).reverse(),
+	);
+	/** Steps darker than the current one, nearest first. */
+	const darker = $derived(
+		steps(Math.max(range.min, color.shade - REACH), color.shade - 1).reverse(),
+	);
+
+	function steps(from: number, to: number): number[] {
+		const out: number[] = [];
+		for (let s = from; s <= to; s++) out.push(s);
+		return out;
+	}
+
+	function pick(shade: number) {
+		// Closing on selection keeps the choice from becoming a moving
+		// target: a new lightness re-sorts the mosaic and the tile slides.
+		shadeOpen = false;
+		onshade(shade);
+	}
 
 	// Choose label ink from the tile's perceptual lightness, so the value
 	// stays legible on any color.
@@ -44,7 +76,36 @@
 	}
 </script>
 
-<div class="tile" class:locked={color.locked} style="--i: {index}">
+<svelte:window
+	onpointerdown={(event) => {
+		if (shadeOpen && !tileEl?.contains(event.target as Node)) shadeOpen = false;
+	}}
+	onkeydown={(event) => {
+		if (event.key === 'Escape') shadeOpen = false;
+	}}
+/>
+
+<div
+	class="tile"
+	class:locked={color.locked}
+	style="--i: {index}"
+	bind:this={tileEl}
+>
+	{#if shadeOpen && lighter.length > 0}
+		<div class="fly up">
+			{#each lighter as shade (shade)}
+				{@const hex = applyTweak(color.base, color.tweak, shade)}
+				<button
+					class="step"
+					style:background={hex}
+					onclick={() => pick(shade)}
+					title={`Take this color lighter — ${hex}`}
+					aria-label={`Set this color to ${hex}, ${shade - color.shade} steps lighter`}
+				></button>
+			{/each}
+		</div>
+	{/if}
+
 	<button
 		class="face"
 		class:darkInk
@@ -58,11 +119,35 @@
 		<span class="value">{copied ? 'Copied' : color.hex}</span>
 	</button>
 
+	{#if shadeOpen && darker.length > 0}
+		<div class="fly down">
+			{#each darker as shade (shade)}
+				{@const hex = applyTweak(color.base, color.tweak, shade)}
+				<button
+					class="step"
+					style:background={hex}
+					onclick={() => pick(shade)}
+					title={`Take this color darker — ${hex}`}
+					aria-label={`Set this color to ${hex}, ${color.shade - shade} steps darker`}
+				></button>
+			{/each}
+		</div>
+	{/if}
+
 	{#if color.locked}
 		<span class="flag" aria-hidden="true">Locked</span>
 	{/if}
 
 	<div class="tools">
+		<button
+			class="tool"
+			onclick={() => (shadeOpen = !shadeOpen)}
+			disabled={color.locked || range.min === range.max}
+			aria-expanded={shadeOpen}
+			title="Take this color lighter or darker"
+		>
+			◆
+		</button>
 		<button
 			class="tool"
 			onclick={ontogglelock}
@@ -112,6 +197,45 @@
 			opacity: 1;
 			transform: none;
 		}
+	}
+
+	/* The flyout: the same color at stepped lightness, stacked away from
+	   the tile in the direction it is heading — lighter up, darker down. */
+	.fly {
+		position: absolute;
+		left: 0;
+		right: 0;
+		z-index: 3;
+		display: flex;
+		flex-direction: column;
+		gap: var(--grout-gap);
+		padding: var(--grout-gap);
+		background: var(--grout);
+		border-radius: var(--radius-sm);
+		box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+	}
+
+	.fly.up {
+		bottom: calc(100% + var(--grout-gap));
+	}
+
+	.fly.down {
+		top: calc(100% + var(--grout-gap));
+	}
+
+	.step {
+		height: 2rem;
+		border: none;
+		border-radius: 3px;
+		padding: 0;
+		cursor: pointer;
+		transition: outline-color 0.12s ease;
+		outline: 2px solid transparent;
+		outline-offset: -2px;
+	}
+
+	.step:hover {
+		outline-color: var(--chalk);
 	}
 
 	.face {
@@ -182,7 +306,12 @@
 		position: absolute;
 		top: var(--space-2);
 		right: var(--space-2);
+		/* Bounded on the left so a narrow tile wraps its tools into a second
+		   row instead of spilling them over the neighbouring swatches. */
+		left: var(--space-2);
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
 		gap: 4px;
 		opacity: 0;
 		transform: translateY(-4px);
@@ -201,9 +330,9 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		width: 1.7rem;
-		height: 1.7rem;
-		font-size: 0.8rem;
+		width: 1.55rem;
+		height: 1.55rem;
+		font-size: 0.75rem;
 		line-height: 1;
 		border: 1px solid var(--grout);
 		background: color-mix(in srgb, var(--void) 78%, transparent);
@@ -222,6 +351,22 @@
 	.tool:disabled {
 		opacity: 0.35;
 		cursor: default;
+	}
+
+	/* On a phone a tile is barely wider than two buttons; shrink them so
+	   the four settle into a square instead of a column down the swatch. */
+	@media screen and (max-width: 40rem) {
+		.tools {
+			left: 4px;
+			right: 4px;
+			gap: 3px;
+		}
+
+		.tool {
+			width: 1.45rem;
+			height: 1.45rem;
+			font-size: 0.68rem;
+		}
 	}
 
 	.menu {

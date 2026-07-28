@@ -20,6 +20,13 @@ export interface PaletteColor {
 	 * one eroded by a dozen round-trips through the 8-bit hex.
 	 */
 	tweak: FamilyTweak;
+	/**
+	 * Lightness steps from {@link base}, positive lighter. Held apart from
+	 * {@link tweak} because it belongs to this one swatch, where the tweak
+	 * belongs to every swatch of its family — turning the greens must not
+	 * flatten a green that was deliberately taken darker.
+	 */
+	shade: number;
 	locked: boolean;
 	/**
 	 * Name of the color family this swatch belongs to, or null when it sits
@@ -87,6 +94,7 @@ function newColor(
 		hex: applyTweak(hex, tweak),
 		base: hex,
 		tweak,
+		shade: 0,
 		locked: false,
 		family,
 	};
@@ -131,17 +139,64 @@ export interface FamilyTweak {
 
 export const NO_TWEAK: FamilyTweak = { hue: 0, chroma: 1 };
 
-/** Apply an offset to a base color, gamut-mapped and hue-true. */
-export function applyTweak(base: string, tweak: FamilyTweak): string {
+/** OKLCH lightness between one shade step and the next. */
+export const SHADE_STEP = 0.07;
+/**
+ * Shading stops short of the rails. Past these, chroma has collapsed and
+ * every family's steps look the same near-black or near-white.
+ */
+const SHADE_MIN_L = 0.15;
+const SHADE_MAX_L = 0.96;
+
+/** Apply a family offset and a shade step to a base color, gamut-mapped. */
+export function applyTweak(
+	base: string,
+	tweak: FamilyTweak,
+	shade = 0,
+): string {
 	// Bit-for-bit identity at zero, so a control wound back to the middle
 	// lands on the extracted color and not a near-miss of it.
-	if (tweak.hue === 0 && tweak.chroma === 1) return base;
+	if (tweak.hue === 0 && tweak.chroma === 1 && shade === 0) return base;
 	const { L, C, h } = oklabToOklch(hexToOklab(base));
 	return oklchToHex({
-		L,
+		L: L + shade * SHADE_STEP,
 		C: Math.max(0, C * tweak.chroma),
 		h: (((h + tweak.hue) % 360) + 360) % 360,
 	});
+}
+
+/**
+ * How far a color can be taken light or dark before it hits the rails.
+ * A base already near white has no lighter steps left, so the control
+ * offers fewer rather than a row of identical whites.
+ */
+export function shadeRange(base: string): { min: number; max: number } {
+	const { L } = oklabToOklch(hexToOklab(base));
+	return {
+		min: Math.ceil((SHADE_MIN_L - L) / SHADE_STEP),
+		max: Math.floor((SHADE_MAX_L - L) / SHADE_STEP),
+	};
+}
+
+/** Take one swatch lighter or darker, without disturbing its family. */
+export function setShade(
+	state: PaletteState,
+	index: number,
+	shade: number,
+): PaletteState {
+	const color = state.colors[index];
+	if (!color || color.locked) return state;
+	const { min, max } = shadeRange(color.base);
+	const next = Math.max(min, Math.min(max, Math.round(shade)));
+	if (next === color.shade) return state;
+	return {
+		...state,
+		colors: state.colors.map((c, i) =>
+			i === index
+				? { ...c, shade: next, hex: applyTweak(c.base, c.tweak, next) }
+				: c,
+		),
+	};
 }
 
 /**
@@ -171,7 +226,8 @@ export function nudgeFamily(
 		if (color.family !== family || color.locked) return color;
 		if (color.tweak.hue === tweak.hue && color.tweak.chroma === tweak.chroma)
 			return color;
-		const hex = applyTweak(color.base, tweak);
+		// The swatch keeps whatever shade step it was taken to.
+		const hex = applyTweak(color.base, tweak, color.shade);
 		changed = true;
 		return { ...color, hex, tweak: { ...tweak } };
 	});

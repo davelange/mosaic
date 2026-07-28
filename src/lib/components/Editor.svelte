@@ -19,6 +19,7 @@
 		addColor,
 		removeColor,
 		reroll,
+		setShade,
 		toggleLock,
 	} from '$lib/transform';
 	import { savePalette } from '$lib/storage';
@@ -173,6 +174,7 @@
 						canRemove={count > MIN_COLORS}
 						ontogglelock={() => store.apply((s) => toggleLock(s, index))}
 						onremove={() => store.apply((s) => removeColor(s, index))}
+						onshade={(shade) => store.apply((s) => setShade(s, index, shade))}
 					/>
 					{#if showScales}
 						<div transition:slide={{ duration: flipDuration }}>
