@@ -302,11 +302,19 @@ describe('addFromFamily', () => {
 		expect(addFromFamily(state, 'green').colors[2].tweak.hue).toBe(25);
 	});
 
-	it('no-ops for an unknown family or one with nothing left to give', () => {
+	it('no-ops for an unknown family', () => {
 		const state = createPalette([at(140, 0.45), at(29)], scenePool);
 		expect(addFromFamily(state, 'cyan')).toBe(state);
-		const drained = addFromFamily(addFromFamily(state, 'red'), 'red');
-		expect(addFromFamily(drained, 'red')).toBe(drained);
+	});
+
+	it('derives a shade for a family whose one candidate is already taken', () => {
+		// The pool holds a single red and the palette already has it, so the
+		// second red has to be stepped off the first rather than refused.
+		const state = createPalette([at(140, 0.45), at(29)], scenePool);
+		const next = addFromFamily(state, 'red');
+		expect(next).not.toBe(state);
+		expect(next.colors[2].family).toBe('red');
+		expect(next.colors[2].base).not.toBe(state.colors[1].base);
 	});
 });
 
@@ -408,10 +416,42 @@ describe('moveToFamily', () => {
 		expect(next.colors[0].tweak.hue).toBe(15);
 	});
 
-	it('refuses when the target family has nothing spare', () => {
-		// Both reds are in the palette now, so a third slot cannot join them.
+	it('derives a shade once the family has no candidate left', () => {
+		// Both reds are in the palette now, so a third slot has to be given a
+		// red the pool never held — a step off the family's representative,
+		// still a red and still distinct from the two already there.
 		const drained = moveToFamily(state, 0, 'red');
-		expect(moveToFamily(drained, 1, 'red')).toBe(drained);
+		const third = moveToFamily(drained, 1, 'red');
+		expect(third).not.toBe(drained);
+		expect(third.colors.map((c) => c.family)).toEqual(['red', 'red', 'red']);
+		const bases = third.colors.map((c) => c.base);
+		expect(new Set(bases).size).toBe(bases.length);
+		expect(richPool.map((entry) => entry.hex)).not.toContain(
+			third.colors[1].base,
+		);
+	});
+
+	it('steps the derived shade by the same amount the shade control does', () => {
+		const drained = moveToFamily(state, 0, 'red');
+		const third = moveToFamily(drained, 1, 'red');
+		const from = oklch(at(29, 0.5)).L;
+		expect(oklch(third.colors[1].base).L).toBeCloseTo(from - SHADE_STEP, 2);
+	});
+
+	it('refuses a family that has no room to derive one either', () => {
+		// A lone white sitting just inside the neutral cut: a step down lands
+		// on a gray and a step up is past the rail, so nothing it can offer is
+		// still a white. That family really does hold only the one slot.
+		const white = oklchToHex({ L: 0.91, C: 0, h: 0 });
+		const paleState = createPalette(
+			[white, at(140, 0.45), at(29, 0.5)],
+			[
+				{ hex: white, weight: 0.1 },
+				...richPool.map((entry) => ({ ...entry, weight: entry.weight * 0.9 })),
+			],
+		);
+		expect(paleState.colors[0].family).toBe('white');
+		expect(moveToFamily(paleState, 1, 'white')).toBe(paleState);
 	});
 
 	it('refuses to move a locked color, an unknown family, or a no-op', () => {

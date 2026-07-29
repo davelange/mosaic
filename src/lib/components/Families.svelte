@@ -173,14 +173,25 @@
 	    refusal, just a cancel. */
 	const origin = $derived(dragging === null ? null : dots[dragging].family);
 
+	/**
+	 * Which families would take the dot in hand, worked out the moment it is
+	 * picked up rather than as each one is passed over. A family the palette
+	 * has already drained has nothing to hand back, and finding that out only
+	 * by dropping on it — and watching the dot spring home — is no answer at
+	 * all. Doesn't depend on the pointer, so it survives the drag without
+	 * being recomputed per frame.
+	 */
+	const takers = $derived.by(() => {
+		if (dragging === null) return null;
+		const { index } = dots[dragging];
+		return shown.map(
+			(family) => moveToFamily(store.state, index, family.name) !== store.state,
+		);
+	});
+
 	/** Whether letting go here would actually take. */
 	const dropOk = $derived(
-		dragging !== null &&
-			over !== null &&
-			over >= 0 &&
-			shown[over] !== undefined &&
-			moveToFamily(store.state, dots[dragging].index, shown[over].name) !==
-				store.state,
+		takers !== null && over !== null && over >= 0 && takers[over] === true,
 	);
 
 	function grab(event: PointerEvent, dot: Dot) {
@@ -277,6 +288,18 @@
 		return dots.filter((dot) => dot.color.family === family.name).length;
 	}
 
+	/**
+	 * How much of the palette a family holds. A plain count, not "n of m
+	 * candidates" — a family can be given more slots than the image gave it
+	 * distinct colors, and the extras are shades derived from it, so a
+	 * denominator taken from the pool would read as a ceiling that isn't one.
+	 */
+	function tally(family: ColorFamily): string {
+		const count = held(family);
+		if (count === 0) return 'none in the palette';
+		return `${count} swatch${count === 1 ? '' : 'es'} in the palette`;
+	}
+
 	/** Dark ink on a light family, so the label stays legible either way. */
 	function lightFamily(family: ColorFamily): boolean {
 		return oklabToOklch(hexToOklab(family.hex)).L > 0.62;
@@ -327,12 +350,13 @@
 						over === i &&
 						over !== origin &&
 						!dropOk}
+					class:full={takers !== null && i !== origin && !takers[i]}
 					style:background={family.hex}
 					style:flex-grow={family.weight}
 					onclick={() =>
 						(selected = selected === family.name ? null : family.name)}
 					aria-pressed={selected === family.name}
-					title={`${family.name} — ${share(family)}% of the image, ${held(family)} of ${family.members.length} in the palette`}
+					title={`${family.name} — ${share(family)}% of the image, ${tally(family)}`}
 				>
 					<span class="label">
 						<span class="name">{family.name}</span>
@@ -549,7 +573,9 @@
 		border: none;
 		cursor: pointer;
 		overflow: hidden;
-		transition: box-shadow 0.14s ease;
+		transition:
+			box-shadow 0.14s ease,
+			opacity 0.14s ease;
 	}
 
 	/* Only the ends of the rail are rounded — the segments between are butted
@@ -592,6 +618,17 @@
 	/* Full — nothing left for another slot to take. */
 	.segment.refusing {
 		box-shadow: inset 0 0 0 3px rgba(232, 139, 125, 0.8);
+	}
+
+	/*
+	 * Said for the whole drag, not only once the dot is over it: a family
+	 * that can't take this slot steps back so the ones that can stand out,
+	 * and the dot is never carried somewhere it was always going to bounce
+	 * off. Fading rather than hatching — the hatch already means "no swatch
+	 * of this family in the palette", which is nearly the opposite.
+	 */
+	.segment.full {
+		opacity: 0.42;
 	}
 
 	.label {

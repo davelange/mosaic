@@ -289,15 +289,63 @@ export function addColor(state: PaletteState): PaletteState {
 }
 
 /**
- * The strongest candidate a family still has spare: its representative if
- * the palette hasn't taken it, else the heaviest member left.
+ * How far a derived candidate steps from its family's representative before
+ * the search gives up. Past a few steps a color has run at the rails and
+ * stopped reading as a member of the family it came from.
  */
-function spareFrom(family: ColorFamily, inUse: Set<string>): string | null {
+const DERIVED_STEPS = 4;
+
+/**
+ * A shade of the family's representative, for a family whose own candidates
+ * are all spoken for.
+ *
+ * Clustering gives a small family few candidates and a tiny one exactly
+ * one — a single flash of pink across a purple photo. Without this, such a
+ * family could never take a second slot: it holds its one color from the
+ * moment the palette opens and refuses every drop onto it for good, which
+ * is precisely the family a rebalance most wants to give room to.
+ *
+ * The step is the one the shade control already takes, so the color it
+ * lands on is one the palette could hold anyway. Nearest steps come first
+ * and darker before lighter, keeping the newcomer recognisably of its
+ * family; a step is only offered if it still *reads* as that family, since
+ * gamut mapping near the top of the range can wash a light step's chroma
+ * out until it belongs to the neutrals instead.
+ */
+function derivedFrom(
+	family: ColorFamily,
+	families: ColorFamily[],
+	inUse: Set<string>,
+): string | null {
+	const base = representative(family).hex;
+	const { min, max } = shadeRange(base);
+	for (let step = 1; step <= DERIVED_STEPS; step++) {
+		for (const shade of [-step, step]) {
+			if (shade < min || shade > max) continue;
+			const hex = applyTweak(base, NO_TWEAK, shade);
+			if (inUse.has(hex)) continue;
+			if (familyNameOf(hex, families) !== family.name) continue;
+			return hex;
+		}
+	}
+	return null;
+}
+
+/**
+ * The strongest candidate a family still has spare: its representative if
+ * the palette hasn't taken it, else the heaviest member left, else a shade
+ * derived from the family — see {@link derivedFrom}.
+ */
+function spareFrom(
+	family: ColorFamily,
+	families: ColorFamily[],
+	inUse: Set<string>,
+): string | null {
 	const first = representative(family);
 	return (
 		[first, ...family.members.filter((member) => member !== first)].find(
 			(member) => !inUse.has(member.hex),
-		)?.hex ?? null
+		)?.hex ?? derivedFrom(family, families, inUse)
 	);
 }
 
@@ -313,7 +361,7 @@ export function addFromFamily(
 	const group = state.families.find((f) => f.name === family);
 	if (!group) return state;
 	const inUse = new Set(state.colors.map((color) => color.base));
-	const spare = spareFrom(group, inUse);
+	const spare = spareFrom(group, state.families, inUse);
 	if (!spare) return state;
 	return {
 		...state,
@@ -345,7 +393,7 @@ export function moveToFamily(
 	const inUse = new Set(
 		state.colors.filter((_, i) => i !== index).map((c) => c.base),
 	);
-	const spare = spareFrom(group, inUse);
+	const spare = spareFrom(group, state.families, inUse);
 	if (!spare) return state;
 	const colors = [...state.colors];
 	colors[index] = newColor(spare, state.families, (f) => familyTweak(state, f));
