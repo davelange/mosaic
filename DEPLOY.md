@@ -3,7 +3,21 @@
 Mosaic is a fully static SvelteKit app (`@sveltejs/adapter-static`) deployed to
 Cloudflare Pages.
 
-## One-time setup (manual)
+## Deploy from the command line
+
+The checked-in `wrangler.jsonc` is the source of truth for the Pages project
+name and build output directory. Authenticate once, then deploy:
+
+```sh
+npx wrangler login
+npx wrangler pages project create mosaic --production-branch main
+pnpm deploy
+```
+
+`pnpm deploy` builds the app and uploads `build/` to the `mosaic` Pages project.
+The project creation command is only needed before the first deployment.
+
+## Deploy automatically from Git
 
 1. Push this repository to GitHub (or GitLab).
 2. In the Cloudflare dashboard: **Workers & Pages → Create → Pages → Connect to
@@ -12,13 +26,6 @@ Cloudflare Pages.
    - **Build output directory:** `build`
    - **Production branch:** `main`
 3. Deploy. Every push to `main` now builds and deploys automatically.
-
-Alternatively, deploy directly from a local build:
-
-```sh
-npm run build
-npx wrangler pages deploy build --project-name mosaic
-```
 
 ## How routing works
 
